@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mermaid Playground</title>
+<style>
+  :root {
+    --bg: #fafaf9;
+    --fg: #1c1b1a;
+    --muted: #6f6e69;
+    --panel: #ffffff;
+    --border: #d9d7cf;
+    --accent: #205ea6;
+    --error-bg: #fde8e6;
+    --error-fg: #9b1c1c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1c1b1a;
+      --fg: #e8e6df;
+      --muted: #9a988f;
+      --panel: #262523;
+      --border: #3d3b37;
+      --accent: #6ea8e0;
+      --error-bg: #3a1f1d;
+      --error-fg: #f4a59d;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1c1b1a;
+    --fg: #e8e6df;
+    --muted: #9a988f;
+    --panel: #262523;
+    --border: #3d3b37;
+    --accent: #6ea8e0;
+    --error-bg: #3a1f1d;
+    --error-fg: #f4a59d;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex;
+    flex-direction: column;
+    padding: 16px;
+    gap: 12px;
+  }
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  h1 { font-size: 18px; margin: 0; flex: 1 1 auto; }
+  button {
+    font: inherit;
+    color: var(--fg);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 10px;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  label { color: var(--muted); display: flex; align-items: center; gap: 6px; }
+
+  /* Columns: source | splitter | preview. --src-size is set from the splitter. */
+  main {
+    --split: 12px;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: var(--src-size, 33%) var(--split) minmax(0, 1fr);
+  }
+  @media (max-width: 760px) {
+    main {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: var(--src-size, 240px) var(--split) minmax(60vh, 1fr);
+    }
+  }
+
+  textarea {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    resize: none;
+    font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--fg);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    tab-size: 2;
+  }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+  /* Drag handle. The 12px hit area is the grid track; the visible bar is a pseudo-element. */
+  .splitter {
+    position: relative;
+    touch-action: none;
+    cursor: col-resize;
+    border-radius: 4px;
+    outline: none;
+  }
+  .splitter::after {
+    content: "";
+    position: absolute;
+    background: var(--border);
+    border-radius: 2px;
+    transition: background 0.15s;
+  }
+  .splitter:hover::after,
+  .splitter.dragging::after,
+  .splitter:focus-visible::after { background: var(--accent); }
+  .splitter:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+  .splitter::after { left: 50%; top: 0; bottom: 0; width: 2px; transform: translateX(-50%); }
+  @media (max-width: 760px) {
+    .splitter { cursor: row-resize; }
+    .splitter::after { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 2px; transform: translateY(-50%); }
+  }
+  body.resizing, body.resizing * { cursor: col-resize !important; user-select: none; }
+  @media (max-width: 760px) {
+    body.resizing, body.resizing * { cursor: row-resize !important; }
+  }
+
+  .preview {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    touch-action: none;   /* let pele handle pan/pinch gestures */
+  }
+  #stage { position: absolute; inset: 0; padding: 24px; }
+  .hint {
+    position: absolute;
+    left: 10px;
+    bottom: 8px;
+    color: var(--muted);
+    font-size: 12px;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  #error {
+    display: none;
+    margin: 0;
+    padding: 10px 12px;
+    background: var(--error-bg);
+    color: var(--error-fg);
+    border-radius: 8px;
+    white-space: pre-wrap;
+    font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    max-height: 30vh;
+    overflow: auto;
+  }
+  #error.show { display: block; }
+
+  /* Hover highlight: classes are toggled from JS on the rendered SVG. */
+  #stage svg.pele .pele-edge path { transition: stroke-width 0.12s; }
+  #stage svg.pele .hl-edge path:not(.pele-marker) { stroke-width: 3.5px; }
+  #stage svg.pele .hl-edge text { font-weight: 600; }
+  #stage svg.pele .hl-node > :not(text) { stroke-width: 3px; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Mermaid Playground</h1>
+    <label><input type="checkbox" id="live" checked> Live render</label>
+    <button id="render" type="button">Render</button>
+    <button id="paste" type="button">Paste</button>
+    <button id="reset" type="button">Reset view</button>
+    <button id="copy-png" type="button">Copy PNG</button>
+    <button id="export-svg" type="button">Export SVG</button>
+  </header>
+
+  <pre id="error"></pre>
+
+  <main>
+    <textarea id="source" spellcheck="false" aria-label="Mermaid source"></textarea>
+    <div id="splitter" class="splitter" role="separator" tabindex="0"
+         aria-label="Resize source panel" aria-valuemin="120"></div>
+    <div class="preview">
+      <div id="stage"></div>
+      <div class="hint">Wheel / pinch to zoom · drag to pan</div>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/pele@1.13.0/dist/pele.global.js"></script>
+  <script>
+    const SAMPLE = `flowchart LR
+  A[Write Mermaid] --> B{Render with pele}
+  B -->|mouse wheel| C[Zoom]
+  B -->|drag / touch| D[Pan]
+  C --> E((Done))
+  D --> E`;
+
+    // Live render waits this long after the last keystroke before re-rendering.
+    const RENDER_DEBOUNCE_MS = 400;
+    const MIN_PANE = 120;      // smallest source / preview size in px
+    const KEY_STEP = 16;       // px per arrow key on the splitter
+    // pele only pans once the diagram is zoomed past its fit scale, so a drag
+    // at fit does nothing. This is the minimum zoom (x fit) for every input.
+    const MIN_ZOOM = 1.05;
+
+    const source = document.getElementById('source');
+    const stage = document.getElementById('stage');
+    const previewEl = document.querySelector('.preview');
+    const errorBox = document.getElementById('error');
+    const live = document.getElementById('live');
+    const main = document.querySelector('main');
+    const splitter = document.getElementById('splitter');
+    const narrow = matchMedia('(max-width: 760px)');
+
+    let mounted = null;
+    let lastRendered = null;   // source text last sent to pele
+    let timer = 0;
+
+    function showError(err) {
+      errorBox.textContent = String(err && err.message ? err.message : err);
+      errorBox.classList.add('show');
+    }
+    function clearError() {
+      errorBox.textContent = '';
+      errorBox.classList.remove('show');
+    }
+
+    function render() {
+      clearTimeout(timer);
+      const text = source.value;
+      if (text === lastRendered) return;   // nothing changed since last render
+      lastRendered = text;
+      hlKey = '';   // the SVG is replaced below, so drop the old highlight state
+      try {
+        if (!mounted) {
+          // mount() renders into the element and wires up pan/zoom
+          // (wheel, pinch and drag, via pointer and gesture events).
+          mounted = pele.mount(stage, text, {
+            zoom: { always: true, maxScale: 6 },
+            onError: showError,
+          });
+          // Created after mount(), so it runs after pele's own resize observer
+          // (which resets the zoom to fit) and can re-apply the default zoom.
+          new ResizeObserver(applyDefaultZoom).observe(stage);
+        } else {
+          mounted.update(text);
+        }
+        applyDefaultZoom();
+        if (mounted.error) showError(mounted.error);
+        else clearError();
+      } catch (err) {
+        showError(err);
+      }
+    }
+
+    function applyDefaultZoom() {
+      const z = mounted && mounted.zoom;
+      if (z) z.zoomTo(z.fit * MIN_ZOOM);
+    }
+    // pele's zoom-out (wheel, pinch, buttons, keys) snaps back to fit, which
+    // can't pan. Push any zoom below the minimum back up to it.
+    function keepMinZoom() {
+      const z = mounted && mounted.zoom;
+      if (z && z.scale < z.fit * MIN_ZOOM) z.zoomTo(z.fit * MIN_ZOOM);
+    }
+    for (const type of ['wheel', 'pointerup', 'pointercancel', 'click', 'keydown']) {
+      // Bubbles to window after pele's own handlers have run.
+      window.addEventListener(type, () => setTimeout(keepMinZoom, 0));
+    }
+
+    function scheduleRender() {
+      clearTimeout(timer);
+      timer = setTimeout(render, RENDER_DEBOUNCE_MS);
+    }
+
+    // pele zooms on Ctrl/⌘ + wheel (the trackpad-pinch convention). Plain wheel
+    // is forwarded to the diagram as a Ctrl + wheel so it zooms at the cursor.
+    // The re-dispatched event carries ctrlKey, so this listener ignores it.
+    previewEl.addEventListener('wheel', (e) => {
+      if (e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      stage.dispatchEvent(new WheelEvent('wheel', {
+        deltaX: e.deltaX,
+        deltaY: e.deltaY,
+        deltaMode: e.deltaMode,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }));
+    }, { passive: false });
+
+    function resetView() {
+      if (mounted && mounted.zoom) {
+        mounted.zoom.reset();
+        applyDefaultZoom();
+      }
+    }
+
+    // ---- Hover highlight --------------------------------------------------
+    // Hovering a node highlights its edges; hovering an edge highlights it and
+    // its two end nodes. Endpoints come from pele.parse(), because the rendered
+    // edge id (L_<start>_<end>_<n>, or a user-defined id) is ambiguous when node
+    // ids contain underscores.
+    let edgeEnds = new Map();  // edge id -> [startNodeId, endNodeId]
+    let edgeEndsFor = null;    // source text edgeEnds was built from
+    let hlKey = '';            // what is highlighted now, to skip redundant work
+
+    function getEdgeEnds() {
+      if (edgeEndsFor !== lastRendered) {
+        edgeEnds = new Map();
+        try {
+          for (const e of pele.parse(lastRendered).edges ?? []) edgeEnds.set(e.id, [e.start, e.end]);
+        } catch (err) {
+          // Unparseable source: no endpoints, so edges can still highlight alone.
+        }
+        edgeEndsFor = lastRendered;
+      }
+      return edgeEnds;
+    }
+
+    function setHighlight(nodeIds, edgeIds, key) {
+      if (key === hlKey) return;
+      hlKey = key;
+      const svg = stage.querySelector('svg.pele');
+      if (!svg) return;
+      svg.querySelectorAll('.hl-edge, .hl-node').forEach((el) => el.classList.remove('hl-edge', 'hl-node'));
+      for (const id of edgeIds) {
+        const sel = CSS.escape(id);
+        svg.querySelectorAll(`.pele-edge[data-id="${sel}"], .pele-edge-label[data-id="${sel}"]`)
+          .forEach((el) => el.classList.add('hl-edge'));
+      }
+      for (const id of nodeIds) {
+        svg.querySelectorAll(`.pele-node[data-id="${CSS.escape(id)}"]`)
+          .forEach((el) => el.classList.add('hl-node'));
+      }
+    }
+
+    function highlightAt(target) {
+      const node = target.closest('.pele-node');
+      const edge = target.closest('.pele-edge, .pele-edge-label');
+      if (node) {
+        const id = node.dataset.id;
+        const edgeIds = [...getEdgeEnds()]
+          .filter(([, [s, t]]) => s === id || t === id)
+          .map(([eid]) => eid);
+        setHighlight([id], edgeIds, 'n:' + id);
+      } else if (edge) {
+        const id = edge.dataset.id;
+        setHighlight(getEdgeEnds().get(id) ?? [], [id], 'e:' + id);
+      } else {
+        setHighlight([], [], '');
+      }
+    }
+
+    // Mouse: follow the pointer.
+    stage.addEventListener('pointerover', (e) => {
+      if (e.pointerType === 'mouse') highlightAt(e.target);
+    });
+
+    // Touch has no hover, so highlight on a tap: the finger must stay put and no
+    // second finger may touch down. Otherwise a drag or pinch leaves the highlight alone.
+    const TAP_SLOP = 8;          // px a finger may move and still count as a tap
+    const touches = new Map();   // pointerId -> start {x, y}, for fingers still down
+    let touchTarget = null;      // element under the first finger at pointerdown
+    let touchMoved = false;
+    let touchMulti = false;
+
+    stage.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
+      if (touches.size === 0) {
+        touchTarget = e.target;
+        touchMoved = false;
+        touchMulti = false;
+      } else {
+        touchMulti = true;
+      }
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    });
+    stage.addEventListener('pointermove', (e) => {
+      const start = touches.get(e.pointerId);
+      if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > TAP_SLOP) touchMoved = true;
+    });
+    const endTouch = (e) => {
+      if (e.pointerType === 'mouse' || !touches.delete(e.pointerId)) return;
+      if (e.type === 'pointerup' && touches.size === 0 && !touchMoved && !touchMulti) {
+        highlightAt(touchTarget);   // tapping empty space clears it
+      }
+    };
+    stage.addEventListener('pointerup', endTouch);
+    stage.addEventListener('pointercancel', endTouch);
+    stage.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'mouse') setHighlight([], [], '');
+    });
+
+    source.addEventListener('input', () => {
+      if (live.checked) scheduleRender();
+    });
+    source.addEventListener('keydown', (e) => {
+      // Insert two spaces on Tab instead of leaving the textarea
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const { selectionStart: s, selectionEnd: t } = source;
+        source.setRangeText('  ', s, t, 'end');
+        source.dispatchEvent(new Event('input'));
+      }
+      // Ctrl/Cmd + Enter renders immediately
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        render();
+      }
+    });
+
+    document.getElementById('render').addEventListener('click', render);
+    document.getElementById('reset').addEventListener('click', resetView);
+
+    // ---- Paste ------------------------------------------------------------
+    // Replace the source with clipboard text and render it at once.
+    function loadSource(text) {
+      source.value = text;
+      render();
+    }
+
+    const pasteBtn = document.getElementById('paste');
+    pasteBtn.addEventListener('click', async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (!text) return flash(pasteBtn, 'Clipboard empty');
+        loadSource(text);
+        flash(pasteBtn, 'Pasted!');
+      } catch (err) {
+        showError(err);
+      }
+    });
+
+    // Ctrl/⌘ + V or the browser's Paste command, when no text field has focus.
+    // Pasting into the source box is left to the textarea itself.
+    document.addEventListener('paste', (e) => {
+      if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable]')) return;
+      const text = e.clipboardData?.getData('text/plain');
+      if (!text) return;
+      e.preventDefault();
+      loadSource(text);
+    });
+
+    // ---- Export -----------------------------------------------------------
+    // Exports use the un-zoomed render result and the same 24px margin as the preview.
+    const EXPORT_PAD = 24;
+    const EXPORT_SCALE = 2;    // PNG pixel density
+
+    function renderedResult() {
+      const r = mounted && !mounted.error ? mounted.result : null;
+      if (!r) throw new Error('Nothing to export: fix the diagram source first.');
+      return r;
+    }
+    function svgBlob(r) {
+      return new Blob([r.svg], { type: 'image/svg+xml' });
+    }
+    function download(blob, name) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    async function toPngBlob(r) {
+      const url = URL.createObjectURL(svgBlob(r));
+      try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const w = r.width + EXPORT_PAD * 2;
+        const h = r.height + EXPORT_PAD * 2;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(w * EXPORT_SCALE);
+        canvas.height = Math.ceil(h * EXPORT_SCALE);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';   // PNG has no theme; export on white
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.scale(EXPORT_SCALE, EXPORT_SCALE);
+        ctx.drawImage(img, EXPORT_PAD, EXPORT_PAD, r.width, r.height);
+        return await new Promise((resolve, reject) => {
+          canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG encoding failed'))), 'image/png');
+        });
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+    function flash(button, text) {
+      const label = button.dataset.label || (button.dataset.label = button.textContent);
+      button.textContent = text;
+      clearTimeout(button._flash);
+      button._flash = setTimeout(() => { button.textContent = label; }, 1500);
+    }
+
+    const copyBtn = document.getElementById('copy-png');
+    const exportBtn = document.getElementById('export-svg');
+
+    copyBtn.addEventListener('click', async () => {
+      try {
+        const blob = await toPngBlob(renderedResult());
+        if (navigator.clipboard && window.ClipboardItem) {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          flash(copyBtn, 'Copied!');
+        } else {
+          // Clipboard images are not available in this browser: save the file instead.
+          download(blob, 'diagram.png');
+          flash(copyBtn, 'Saved PNG');
+        }
+      } catch (err) {
+        showError(err);
+      }
+    });
+
+    exportBtn.addEventListener('click', () => {
+      try {
+        download(svgBlob(renderedResult()), 'diagram.svg');
+        flash(exportBtn, 'Exported!');
+      } catch (err) {
+        showError(err);
+      }
+    });
+
+    // ---- Splitter ---------------------------------------------------------
+    // --src-size is the source pane's width (desktop) or height (narrow).
+    // Pointer events cover mouse, touch and pen.
+    const SPLIT_PX = 12;       // width of the splitter track (see main --split)
+    // Space available to the source + preview panes along the split axis.
+    const axisSize = () => (narrow.matches ? main.clientHeight : main.clientWidth) - SPLIT_PX;
+    const defaultSize = () => (narrow.matches ? 240 : Math.round(axisSize() / 3));
+    let srcPx = 0;
+
+    function setSrcSize(px) {
+      const max = Math.max(MIN_PANE, axisSize() - MIN_PANE);
+      srcPx = Math.round(Math.min(max, Math.max(MIN_PANE, px)));
+      main.style.setProperty('--src-size', srcPx + 'px');
+      splitter.setAttribute('aria-valuenow', srcPx);
+      splitter.setAttribute('aria-valuemax', max);
+      splitter.setAttribute('aria-orientation', narrow.matches ? 'horizontal' : 'vertical');
+    }
+    function resetLayoutSize() {
+      // Each layout gets its own default: recompute on breakpoint change.
+      setSrcSize(defaultSize());
+    }
+
+    let drag = null;
+    splitter.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      drag = { pos: narrow.matches ? e.clientY : e.clientX, start: srcPx };
+      splitter.setPointerCapture(e.pointerId);
+      splitter.classList.add('dragging');
+      document.body.classList.add('resizing');
+      e.preventDefault();
+    });
+    splitter.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const pos = narrow.matches ? e.clientY : e.clientX;
+      setSrcSize(drag.start + (pos - drag.pos));
+    });
+    const endDrag = () => {
+      if (!drag) return;
+      drag = null;
+      splitter.classList.remove('dragging');
+      document.body.classList.remove('resizing');
+      if (mounted && mounted.zoom) mounted.zoom.refresh();
+      applyDefaultZoom();
+    };
+    splitter.addEventListener('pointerup', endDrag);
+    splitter.addEventListener('pointercancel', endDrag);
+    splitter.addEventListener('dblclick', () => resetLayoutSize());
+
+    splitter.addEventListener('keydown', (e) => {
+      const grow = narrow.matches ? 'ArrowDown' : 'ArrowRight';
+      const shrink = narrow.matches ? 'ArrowUp' : 'ArrowLeft';
+      if (e.key === grow) setSrcSize(srcPx + KEY_STEP);
+      else if (e.key === shrink) setSrcSize(srcPx - KEY_STEP);
+      else if (e.key === 'Home') setSrcSize(MIN_PANE);
+      else if (e.key === 'End') setSrcSize(axisSize());
+      else return;
+      e.preventDefault();
+    });
+
+    narrow.addEventListener('change', resetLayoutSize);
+    window.addEventListener('resize', () => {
+      // Keep the source pane inside the window when it shrinks.
+      setSrcSize(srcPx);
+      if (mounted && mounted.zoom) mounted.zoom.refresh();
+      applyDefaultZoom();
+    });
+
+    source.value = SAMPLE;
+    resetLayoutSize();
+    render();
+  </script>
+</body>
+</html>

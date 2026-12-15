@@ -1,0 +1,1065 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>表情包工具</title>
+<meta name="description" content="导入图片、缩放、连通/相似色去背景、描白边或黑边，导出 PNG 表情包">
+<style>
+  :root {
+    --bg: #f4f5f8;
+    --fg: #1d2330;
+    --muted: #6b7280;
+    --card: #ffffff;
+    --border: #d6dbe3;
+    --accent: #3b6fd8;
+    --accent-soft: #e6eefc;
+    --stage: #e4e8ef;
+    --danger: #d64545;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #14171d;
+      --fg: #e6e8ec;
+      --muted: #8a93a3;
+      --card: #1c2129;
+      --border: #323a46;
+      --accent: #7aa2f7;
+      --accent-soft: #1f2a40;
+      --stage: #0f1217;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #14171d;
+    --fg: #e6e8ec;
+    --muted: #8a93a3;
+    --card: #1c2129;
+    --border: #323a46;
+    --accent: #7aa2f7;
+    --accent-soft: #1f2a40;
+    --stage: #0f1217;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  button, .file-btn {
+    font: inherit;
+    min-height: 38px;
+    padding: 6px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card);
+    color: var(--fg);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    white-space: nowrap;
+    user-select: none;
+  }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button.primary, .file-btn.primary {
+    background: var(--accent);
+    border-color: transparent;
+    color: #fff;
+    font-weight: 600;
+  }
+  button.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+  input[type="range"] { accent-color: var(--accent); flex: 1; min-width: 100px; }
+  input[type="number"] {
+    font: inherit;
+    width: 88px;
+    min-height: 34px;
+    padding: 4px 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--fg);
+  }
+  .muted { color: var(--muted); font-size: 13px; }
+
+  .view { display: none; flex: 1; min-height: 0; flex-direction: column; }
+  .view.active { display: flex; }
+
+  /* ---------- 导入页 ---------- */
+  #importView { overflow: auto; }
+  .import-wrap {
+    width: 100%;
+    max-width: 520px;
+    margin: 0 auto;
+    padding: 40px 16px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .import-wrap h1 { margin: 0; font-size: 26px; letter-spacing: -0.01em; }
+  .import-wrap .sub { margin: -10px 0 0; color: var(--muted); }
+  .btn-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .file-btn { position: relative; overflow: hidden; align-self: flex-start; min-height: 44px; padding: 8px 18px; }
+  #pasteBtn { min-height: 44px; }
+  .file-btn input {
+    position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer;
+  }
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .panel .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .panel label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+  .panel input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+  .preview {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .preview img {
+    max-width: 100%;
+    max-height: 260px;
+    object-fit: contain;
+    background-color: #fff;
+    background-image: repeating-conic-gradient(#dfe3ea 0 25%, #fff 0 50%);
+    background-size: 16px 16px;
+    border-radius: 8px;
+  }
+  #enterBtn { min-height: 48px; font-size: 16px; }
+
+  /* ---------- 编辑页 ---------- */
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--card);
+    flex-wrap: wrap;
+  }
+  .bar .grow { flex: 1; }
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--card);
+  }
+  .tools label { white-space: nowrap; color: var(--muted); font-size: 14px; }
+  .tools b, .bottom b { color: var(--fg); font-variant-numeric: tabular-nums; min-width: 2.5em; display: inline-block; }
+  #stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    background: var(--stage);
+    overflow: hidden;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #view {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+    cursor: crosshair;
+  }
+  .bottom {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--card);
+  }
+  .bottom .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .seg { display: inline-flex; }
+  .seg button { border-radius: 0; }
+  .seg button:first-child { border-radius: 10px 0 0 10px; }
+  .seg button:last-child { border-radius: 0 10px 10px 0; margin-left: -1px; }
+  .bottom .row label { color: var(--muted); font-size: 14px; white-space: nowrap; }
+  .bottom .row input[type="range"] { min-width: 120px; flex: 1; }
+  .hint { color: var(--muted); font-size: 13px; }
+  .tabs { display: flex; }
+  .tabs button { flex: 1; border-radius: 0; }
+  .tabs button:first-child { border-radius: 10px 0 0 10px; }
+  .tabs button:last-child { border-radius: 0 10px 10px 0; margin-left: -1px; }
+  .pane { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .pane .lbl { color: var(--muted); font-size: 14px; white-space: nowrap; }
+  .pane .crop-in { width: 72px; }
+  .pane input[type="range"] { min-width: 120px; flex: 1; }
+
+  /* 橡皮擦笔触示意圈：调整滑块后短暂显示在画布中央 */
+  #brushPreview {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    border-radius: 50%;
+    border: 1.5px solid #fff;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+    background: rgba(255, 255, 255, 0.12);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  #brushPreview.show { opacity: 1; }
+
+  @media (max-width: 480px) {
+    .tools label, .bottom .row label { font-size: 13px; }
+    .bar button, .bottom button { padding: 6px 10px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- 导入页 -->
+<section id="importView" class="view active">
+  <div class="import-wrap">
+    <h1>表情包工具</h1>
+    <p class="sub">导入图片 → 去背景 → 描边 → 导出 PNG</p>
+
+    <div class="btn-row">
+      <label class="file-btn primary">
+        选择图片
+        <input type="file" id="fileInput" accept="image/*">
+      </label>
+      <button id="pasteBtn" type="button">从剪贴板粘贴</button>
+    </div>
+
+    <div id="previewBox" class="preview" hidden>
+      <img id="previewImg" alt="预览">
+      <div id="origInfo" class="muted"></div>
+    </div>
+
+    <div class="panel">
+      <div class="row">
+        <label><input type="checkbox" id="resizeOn" checked> 缩放（保持宽高比）</label>
+      </div>
+      <div class="row">
+        最长边
+        <input type="number" id="resizeSize" value="512" min="1" max="8192" step="1"> px
+      </div>
+      <div id="resultInfo" class="muted"></div>
+    </div>
+
+    <button id="enterBtn" class="primary" disabled>进入编辑器</button>
+  </div>
+</section>
+
+<!-- 编辑页 -->
+<section id="editorView" class="view">
+  <div class="bar">
+    <button id="backBtn">← 换图</button>
+    <button id="undoBtn" disabled>撤销</button>
+    <span class="grow"></span>
+    <button id="exportBtn" class="primary">导出 PNG</button>
+  </div>
+
+  <div class="tools">
+    <label for="sim">相似度</label>
+    <input type="range" id="sim" min="0" max="100" value="30">
+    <b id="simVal">30</b>
+  </div>
+
+  <div id="stage">
+    <canvas id="view"></canvas>
+    <div id="brushPreview"></div>
+  </div>
+
+  <div class="bottom">
+    <div class="tabs">
+      <button class="on" data-tab="outline">描边</button>
+      <button data-tab="erode">削边</button>
+      <button data-tab="crop">裁剪</button>
+      <button data-tab="eraser">橡皮擦</button>
+    </div>
+
+    <div class="pane" id="paneOutline">
+      <div class="seg">
+        <button class="on" data-color="white">白边</button>
+        <button data-color="black">黑边</button>
+      </div>
+      <label class="lbl" for="thick">粗细</label>
+      <input type="range" id="thick" min="1" max="60" value="8">
+      <b id="thickVal">8px</b>
+      <button id="outlineBtn" class="primary">应用描边</button>
+    </div>
+
+    <div class="pane" id="paneErode" hidden>
+      <label class="lbl" for="erode">削去</label>
+      <input type="range" id="erode" min="1" max="20" value="2">
+      <b id="erodeVal">2px</b>
+      <button id="erodeBtn" class="primary">应用削边</button>
+    </div>
+
+    <div class="pane" id="paneCrop" hidden>
+      <label class="lbl">上 <input type="number" class="crop-in" id="cropT" min="0" value="0"></label>
+      <label class="lbl">下 <input type="number" class="crop-in" id="cropB" min="0" value="0"></label>
+      <label class="lbl">左 <input type="number" class="crop-in" id="cropL" min="0" value="0"></label>
+      <label class="lbl">右 <input type="number" class="crop-in" id="cropR" min="0" value="0"></label>
+      <button id="autoTrimBtn">自动裁透明边</button>
+      <button id="cropBtn" class="primary">应用裁剪</button>
+    </div>
+
+    <div class="pane" id="paneEraser" hidden>
+      <label class="lbl" for="eraserSize">笔触大小</label>
+      <input type="range" id="eraserSize" min="1" max="100" value="20">
+      <b id="eraserSizeVal">20px</b>
+    </div>
+
+    <div id="hint" class="hint"></div>
+  </div>
+</section>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const DEFAULT_HINT = '点击图片区域消除相似颜色（仅连通区域）· 双指缩放 / 单指拖动平移';
+  const INF = 1e12;
+
+  const importView = $('importView');
+  const editorView = $('editorView');
+  const fileInput = $('fileInput');
+  const pasteBtn = $('pasteBtn');
+  const previewBox = $('previewBox');
+  const previewImg = $('previewImg');
+  const origInfo = $('origInfo');
+  const resizeOn = $('resizeOn');
+  const resizeSize = $('resizeSize');
+  const resultInfo = $('resultInfo');
+  const enterBtn = $('enterBtn');
+  const backBtn = $('backBtn');
+  const undoBtn = $('undoBtn');
+  const exportBtn = $('exportBtn');
+  const simRange = $('sim');
+  const simVal = $('simVal');
+  const thickRange = $('thick');
+  const thickVal = $('thickVal');
+  const outlineBtn = $('outlineBtn');
+  const erodeRange = $('erode');
+  const erodeVal = $('erodeVal');
+  const erodeBtn = $('erodeBtn');
+  const cropInputs = { t: $('cropT'), b: $('cropB'), l: $('cropL'), r: $('cropR') };
+  const autoTrimBtn = $('autoTrimBtn');
+  const cropBtn = $('cropBtn');
+  const paneOutline = $('paneOutline');
+  const paneErode = $('paneErode');
+  const paneCrop = $('paneCrop');
+  const paneEraser = $('paneEraser');
+  const eraserRange = $('eraserSize');
+  const eraserVal = $('eraserSizeVal');
+  const brushPreview = $('brushPreview');
+  let brushTimer = 0;
+  let tab = 'outline';
+  const hint = $('hint');
+  const stage = $('stage');
+  const view = $('view');
+  const vctx = view.getContext('2d');
+
+  // 工作画布：保存当前编辑结果（真实像素）
+  const work = document.createElement('canvas');
+  const wctx = work.getContext('2d', { willReadFrequently: true });
+
+  // 棋盘格底纹，用于显示透明区域
+  const checker = document.createElement('canvas');
+  checker.width = checker.height = 16;
+  {
+    const g = checker.getContext('2d');
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, 16, 16);
+    g.fillStyle = '#dfe3ea';
+    g.fillRect(0, 0, 8, 8);
+    g.fillRect(8, 8, 8, 8);
+  }
+
+  let origImg = null;
+  let origUrl = null;
+  let undoStack = [];
+  let outlineColor = 'white';
+
+  // 视图状态
+  let cssW = 1, cssH = 1, dpr = 1;
+  let tx = 0, ty = 0, scale = 1, fitScale = 1;
+
+  // 指针状态
+  const ptrs = new Map();   // pointerId -> {x, y}
+  let tap = null;           // 单指按下的信息，用于判断是否为点击
+  let pinch = null;         // 双指缩放起始状态
+  let multi = false;        // 本次按下过程中是否出现过多指
+  let stroke = null;        // 橡皮擦当前一笔：{ before, last }，抬手后整笔入撤销栈
+
+  const minScale = () => fitScale * 0.2;
+  const maxScale = () => fitScale * 40;
+
+  function setHint(msg) { hint.textContent = msg; }
+  function showView(name) {
+    importView.classList.toggle('active', name === 'import');
+    editorView.classList.toggle('active', name === 'editor');
+  }
+
+  // ---------- 导入页 ----------
+  function targetSize() {
+    const w = origImg.naturalWidth, h = origImg.naturalHeight;
+    if (!resizeOn.checked) return { w, h };
+    const n = Math.max(1, Math.round(+resizeSize.value || 512));
+    const k = n / Math.max(w, h);
+    return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
+  }
+  function updateResultInfo() {
+    resizeSize.disabled = !resizeOn.checked;
+    if (!origImg) return;
+    const s = targetSize();
+    resultInfo.textContent = `输出尺寸：${s.w} × ${s.h}`;
+  }
+
+  function loadImageFile(f) {
+    if (origUrl) URL.revokeObjectURL(origUrl);
+    origUrl = URL.createObjectURL(f);
+    const img = new Image();
+    img.onload = () => {
+      origImg = img;
+      previewImg.src = origUrl;
+      previewBox.hidden = false;
+      origInfo.textContent = `原图：${img.naturalWidth} × ${img.naturalHeight}`;
+      enterBtn.disabled = false;
+      updateResultInfo();
+    };
+    img.onerror = () => alert('无法读取该图片');
+    img.src = origUrl;
+  }
+
+  fileInput.addEventListener('change', e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    loadImageFile(f);
+  });
+
+  pasteBtn.addEventListener('click', async () => {
+    if (!navigator.clipboard || !navigator.clipboard.read) {
+      alert('当前浏览器不支持读取剪贴板，请使用“选择图片”');
+      return;
+    }
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const type = item.types.find(t => t.startsWith('image/'));
+        if (type) {
+          const blob = await item.getType(type);
+          loadImageFile(blob);
+          return;
+        }
+      }
+      alert('剪贴板中没有图片');
+    } catch (err) {
+      alert('无法读取剪贴板：' + (err && err.message ? err.message : err));
+    }
+  });
+  resizeOn.addEventListener('change', updateResultInfo);
+  resizeSize.addEventListener('input', updateResultInfo);
+
+  enterBtn.addEventListener('click', () => {
+    const { w, h } = targetSize();
+    work.width = w;
+    work.height = h;
+    wctx.imageSmoothingEnabled = true;
+    wctx.imageSmoothingQuality = 'high';
+    wctx.clearRect(0, 0, w, h);
+    wctx.drawImage(origImg, 0, 0, w, h);
+    undoStack = [];
+    updateUndo();
+    showView('editor');
+    setTab('outline');
+    resizeView();
+    fitView();
+    render();
+    setHint(DEFAULT_HINT);
+  });
+
+  backBtn.addEventListener('click', () => {
+    if (undoStack.length && !confirm('返回导入页将丢弃当前编辑结果，确定吗？')) return;
+    showView('import');
+  });
+
+  // ---------- 视图 ----------
+  let sized = false;
+  function resizeView() {
+    const r = stage.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return; // 编辑页隐藏时不更新
+    sized = true;
+    cssW = r.width;
+    cssH = r.height;
+    dpr = Math.min(window.devicePixelRatio || 1, 3);
+    view.width = Math.round(cssW * dpr);
+    view.height = Math.round(cssH * dpr);
+  }
+  function centerView() {
+    tx = (cssW - work.width * scale) / 2;
+    ty = (cssH - work.height * scale) / 2;
+  }
+  function fitView() {
+    const pad = 20;
+    fitScale = Math.max(0.01, Math.min((cssW - pad * 2) / work.width, (cssH - pad * 2) / work.height));
+    scale = fitScale;
+    centerView();
+  }
+  function render() {
+    vctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    vctx.clearRect(0, 0, cssW, cssH);
+    const dw = work.width * scale, dh = work.height * scale;
+    vctx.fillStyle = vctx.createPattern(checker, 'repeat');
+    vctx.fillRect(tx, ty, dw, dh);
+    vctx.imageSmoothingEnabled = scale < 1;
+    vctx.drawImage(work, tx, ty, dw, dh);
+
+    // 裁剪模式：红框外的区域压暗显示
+    if (tab === 'crop') {
+      const W = work.width, H = work.height;
+      const c = cropVals();
+      const midH = (H - c.t - c.b) * scale;
+      vctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      vctx.fillRect(tx, ty, dw, c.t * scale);
+      vctx.fillRect(tx, ty + (H - c.b) * scale, dw, c.b * scale);
+      vctx.fillRect(tx, ty + c.t * scale, c.l * scale, midH);
+      vctx.fillRect(tx + (W - c.r) * scale, ty + c.t * scale, c.r * scale, midH);
+      vctx.strokeStyle = '#ffffff';
+      vctx.lineWidth = 1.5;
+      vctx.setLineDash([6, 4]);
+      vctx.strokeRect(tx + c.l * scale, ty + c.t * scale, (W - c.l - c.r) * scale, midH);
+      vctx.setLineDash([]);
+    }
+  }
+  // 画布区尺寸变化（底部面板换高、软键盘弹出、地址栏收放等）时同步位图尺寸，
+  // 否则 CSS 尺寸变了而位图没变，画面会被拉伸变形
+  new ResizeObserver(() => {
+    if (!editorView.classList.contains('active')) return;
+    const oldW = cssW, oldH = cssH, hadSize = sized;
+    resizeView();
+    if (hadSize) {
+      // 保持画面中心不动
+      tx += (cssW - oldW) / 2;
+      ty += (cssH - oldH) / 2;
+    }
+    render();
+  }).observe(stage);
+
+  // ---------- 指针：单指拖动平移 / 双指缩放 / 点击消除 ----------
+  function localPos(e) {
+    const r = view.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  function startPinch() {
+    const [a, b] = [...ptrs.values()];
+    pinch = { d: dist(a, b), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, s: scale, tx, ty };
+  }
+
+  view.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    view.setPointerCapture(e.pointerId);
+    const p = localPos(e);
+    ptrs.set(e.pointerId, p);
+    if (ptrs.size === 1) {
+      multi = false;
+      tap = { x: p.x, y: p.y, t: performance.now(), moved: false };
+      if (tab === 'eraser') beginErase(p);
+    } else {
+      multi = true;
+      tap = null;
+      cancelStroke();
+      if (ptrs.size === 2) startPinch();
+    }
+  });
+
+  view.addEventListener('pointermove', e => {
+    if (!ptrs.has(e.pointerId)) return;
+    const p = localPos(e);
+    const prev = ptrs.get(e.pointerId);
+    ptrs.set(e.pointerId, p);
+
+    if (ptrs.size === 1) {
+      if (tab === 'eraser') {
+        eraseTo(p);
+      } else {
+        tx += p.x - prev.x;
+        ty += p.y - prev.y;
+        render();
+      }
+      if (tap && dist(p, tap) > 6) tap.moved = true;
+    } else if (ptrs.size >= 2 && pinch && pinch.d > 1) {
+      const [a, b] = [...ptrs.values()];
+      const d = dist(a, b);
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      const ns = clamp(pinch.s * d / pinch.d, minScale(), maxScale());
+      // 保持起始中点下的图像点随手指移动
+      const ix = (pinch.mx - pinch.tx) / pinch.s;
+      const iy = (pinch.my - pinch.ty) / pinch.s;
+      scale = ns;
+      tx = mx - ix * ns;
+      ty = my - iy * ns;
+      render();
+    }
+  });
+
+  function endPointer(e, canTap) {
+    if (!ptrs.has(e.pointerId)) return;
+    const p = localPos(e);
+    ptrs.delete(e.pointerId);
+    commitStroke();
+    if (ptrs.size === 0) {
+      if (canTap && tab !== 'crop' && tab !== 'eraser' && tap && !multi && !tap.moved && performance.now() - tap.t < 500) {
+        fillAt(p.x, p.y);
+      }
+      tap = null;
+      multi = false;
+      pinch = null;
+    }
+  }
+  view.addEventListener('pointerup', e => endPointer(e, true));
+  view.addEventListener('pointercancel', e => endPointer(e, false));
+  view.addEventListener('contextmenu', e => e.preventDefault());
+
+  // 鼠标滚轮缩放（以光标为中心）
+  view.addEventListener('wheel', e => {
+    e.preventDefault();
+    const p = localPos(e);
+    const ns = clamp(scale * Math.exp(-e.deltaY * 0.0015), minScale(), maxScale());
+    const ix = (p.x - tx) / scale, iy = (p.y - ty) / scale;
+    scale = ns;
+    tx = p.x - ix * ns;
+    ty = p.y - iy * ns;
+    render();
+  }, { passive: false });
+
+  // ---------- 撤销 ----------
+  function updateUndo() { undoBtn.disabled = undoStack.length === 0; }
+  function pushUndo(snap) {
+    undoStack.push(snap);
+    if (undoStack.length > 20) undoStack.shift();
+    updateUndo();
+  }
+  undoBtn.addEventListener('click', () => {
+    const s = undoStack.pop();
+    if (!s) return;
+    const sizeChanged = work.width !== s.width || work.height !== s.height;
+    work.width = s.width;
+    work.height = s.height;
+    wctx.putImageData(s, 0, 0);
+    if (sizeChanged) centerView();
+    updateUndo();
+    render();
+    setHint('已撤销');
+  });
+
+  // ---------- 连通 + 相似色消除 ----------
+  // 颜色距离为 RGBA 四维欧氏距离，阈值 = (相似度)^2 * 510，低端更精细
+  function floodRemove(data, W, H, sx, sy, thr) {
+    const si = (sy * W + sx) * 4;
+    const sr = data[si], sg = data[si + 1], sb = data[si + 2], sa = data[si + 3];
+    const thr2 = thr * thr;
+    const seen = new Uint8Array(W * H);
+    const q = new Int32Array(W * H);
+    let head = 0, tail = 0, cnt = 0;
+
+    const matches = p => {
+      const o = p * 4;
+      const dr = data[o] - sr, dg = data[o + 1] - sg, db = data[o + 2] - sb, da = data[o + 3] - sa;
+      return dr * dr + dg * dg + db * db + da * da <= thr2;
+    };
+    const tryPush = p => {
+      if (!seen[p] && matches(p)) {
+        seen[p] = 1;
+        q[tail++] = p;
+      }
+    };
+
+    const seed = sy * W + sx;
+    seen[seed] = 1;
+    q[tail++] = seed;
+    while (head < tail) {
+      const p = q[head++];
+      const o = p * 4;
+      data[o] = data[o + 1] = data[o + 2] = data[o + 3] = 0;
+      cnt++;
+      const x = p % W, y = (p - x) / W;
+      if (x > 0) tryPush(p - 1);
+      if (x < W - 1) tryPush(p + 1);
+      if (y > 0) tryPush(p - W);
+      if (y < H - 1) tryPush(p + W);
+    }
+    return cnt;
+  }
+
+  function fillAt(x, y) {
+    const W = work.width, H = work.height;
+    const ix = Math.floor((x - tx) / scale);
+    const iy = Math.floor((y - ty) / scale);
+    if (ix < 0 || iy < 0 || ix >= W || iy >= H) return;
+
+    const before = wctx.getImageData(0, 0, W, H);
+    if (before.data[(iy * W + ix) * 4 + 3] === 0) {
+      setHint('该位置已经是透明的，换个地方试试');
+      return;
+    }
+    const img = new ImageData(new Uint8ClampedArray(before.data), W, H);
+    const s = +simRange.value / 100;
+    const removed = floodRemove(img.data, W, H, ix, iy, s * s * 510);
+    wctx.putImageData(img, 0, 0);
+    pushUndo(before);
+    render();
+    setHint(`已消除 ${removed} 个像素`);
+  }
+
+  // ---------- 橡皮擦 ----------
+  // 笔触大小为直径（图片像素），擦除时用圆形笔刷沿路径连续擦除（destination-out 抗锯齿）
+  function toImg(p) {
+    return { x: (p.x - tx) / scale, y: (p.y - ty) / scale };
+  }
+  function eraseSegment(a, b, r) {
+    wctx.save();
+    wctx.globalCompositeOperation = 'destination-out';
+    wctx.strokeStyle = '#000';
+    wctx.fillStyle = '#000';
+    wctx.lineCap = 'round';
+    wctx.lineWidth = r * 2;
+    wctx.beginPath();
+    wctx.moveTo(a.x, a.y);
+    wctx.lineTo(b.x, b.y);
+    wctx.stroke();
+    wctx.beginPath();
+    wctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+    wctx.fill();
+    wctx.restore();
+  }
+  function beginErase(p) {
+    const before = wctx.getImageData(0, 0, work.width, work.height);
+    stroke = { before, last: toImg(p) };
+    eraseSegment(stroke.last, stroke.last, +eraserRange.value / 2);
+    render();
+  }
+  function eraseTo(p) {
+    if (!stroke) return;
+    const cur = toImg(p);
+    eraseSegment(stroke.last, cur, +eraserRange.value / 2);
+    stroke.last = cur;
+    render();
+  }
+  function commitStroke() {
+    if (!stroke) return;
+    pushUndo(stroke.before);
+    stroke = null;
+    setHint('已擦除，撤销可回退整笔');
+  }
+  // 出现第二根手指（双指缩放/平移）时，把这一笔已擦掉的部分整体还原
+  function cancelStroke() {
+    if (!stroke) return;
+    wctx.putImageData(stroke.before, 0, 0);
+    stroke = null;
+    render();
+  }
+  function showBrushPreview() {
+    const d = Math.max(4, +eraserRange.value * scale);
+    brushPreview.style.width = brushPreview.style.height = d + 'px';
+    brushPreview.classList.add('show');
+    clearTimeout(brushTimer);
+    brushTimer = setTimeout(() => brushPreview.classList.remove('show'), 500);
+  }
+  eraserRange.addEventListener('input', () => {
+    eraserVal.textContent = eraserRange.value + 'px';
+    showBrushPreview();
+  });
+
+  // ---------- 描边 ----------
+  // 一维平方距离变换（Felzenszwalb & Huttenlocher）
+  function dt1d(f, n, v, z, d) {
+    let k = 0;
+    v[0] = 0;
+    z[0] = -Infinity;
+    z[1] = Infinity;
+    for (let q = 1; q < n; q++) {
+      let s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      while (s <= z[k]) {
+        k--;
+        s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      }
+      k++;
+      v[k] = q;
+      z[k] = s;
+      z[k + 1] = Infinity;
+    }
+    k = 0;
+    for (let q = 0; q < n; q++) {
+      while (z[k + 1] < q) k++;
+      const dq = q - v[k];
+      d[q] = dq * dq + f[v[k]];
+    }
+  }
+  function distSq(D, W, H) {
+    const n = Math.max(W, H);
+    const v = new Int32Array(n), z = new Float64Array(n + 1);
+    const line = new Float64Array(n), out = new Float64Array(n);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) line[x] = D[y * W + x];
+      dt1d(line, W, v, z, out);
+      for (let x = 0; x < W; x++) D[y * W + x] = out[x];
+    }
+    for (let x = 0; x < W; x++) {
+      for (let y = 0; y < H; y++) line[y] = D[y * W + x];
+      dt1d(line, H, v, z, out);
+      for (let y = 0; y < H; y++) D[y * W + x] = out[y];
+    }
+  }
+
+  function applyOutline() {
+    const N = +thickRange.value;
+    const W0 = work.width, H0 = work.height;
+    const before = wctx.getImageData(0, 0, W0, H0);
+    const src = before.data;
+    const W = W0 + 2 * N, H = H0 + 2 * N;
+
+    // 到最近有内容像素的平方距离（有内容处为 0），内容放在扩边后的 (N, N) 偏移处
+    const D = new Float64Array(W * H).fill(INF);
+    let hasContent = false;
+    for (let y = 0; y < H0; y++) {
+      for (let x = 0; x < W0; x++) {
+        if (src[(y * W0 + x) * 4 + 3] > 8) {
+          D[(y + N) * W + x + N] = 0;
+          hasContent = true;
+        }
+      }
+    }
+    if (!hasContent) {
+      setHint('没有可描边的内容');
+      return;
+    }
+    distSq(D, W, H);
+
+    const out = new ImageData(W, H);
+    const od = out.data;
+    const c = outlineColor === 'white' ? 255 : 0;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x;
+        // 外圈抗锯齿：距离 ≤ N 的像素为描边
+        const a = clamp(N + 0.5 - Math.sqrt(D[i]), 0, 1);
+        const sx = x - N, sy = y - N;
+        let r = 0, g = 0, b = 0, oa = 0;
+        if (sx >= 0 && sy >= 0 && sx < W0 && sy < H0) {
+          const o = (sy * W0 + sx) * 4;
+          r = src[o]; g = src[o + 1]; b = src[o + 2]; oa = src[o + 3] / 255;
+        }
+        // 原图 over 描边层
+        const ra = oa + a * (1 - oa);
+        if (ra > 0) {
+          const k = i * 4;
+          const cw = c * a * (1 - oa);
+          od[k] = (r * oa + cw) / ra;
+          od[k + 1] = (g * oa + cw) / ra;
+          od[k + 2] = (b * oa + cw) / ra;
+          od[k + 3] = ra * 255;
+        }
+      }
+    }
+
+    pushUndo(before);
+    work.width = W;
+    work.height = H;
+    wctx.putImageData(out, 0, 0);
+    centerView();
+    render();
+    setHint(`已描${outlineColor === 'white' ? '白' : '黑'}边 ${N}px，画布扩大到 ${W} × ${H}`);
+  }
+
+  outlineBtn.addEventListener('click', applyOutline);
+
+  document.querySelectorAll('[data-color]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      outlineColor = btn.dataset.color;
+      document.querySelectorAll('[data-color]').forEach(b => b.classList.toggle('on', b === btn));
+    });
+  });
+
+  simRange.addEventListener('input', () => { simVal.textContent = simRange.value; });
+  thickRange.addEventListener('input', () => { thickVal.textContent = thickRange.value + 'px'; });
+
+  // ---------- 削边：去掉与透明区相邻的边缘像素（可去掉边缘杂色） ----------
+  function erodeEdges() {
+    const N = +erodeRange.value;
+    const W0 = work.width, H0 = work.height;
+    const before = wctx.getImageData(0, 0, W0, H0);
+    const src = before.data;
+
+    // 外面加一圈透明像素，图片边界也会被削
+    const W = W0 + 2, H = H0 + 2;
+    const D = new Float64Array(W * H);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const inside = x >= 1 && x <= W0 && y >= 1 && y <= H0;
+        const transparent = !inside || src[((y - 1) * W0 + (x - 1)) * 4 + 3] <= 8;
+        D[y * W + x] = transparent ? 0 : INF;
+      }
+    }
+    distSq(D, W, H);
+
+    const img = new ImageData(new Uint8ClampedArray(src), W0, H0);
+    const d = img.data;
+    let changed = 0;
+    for (let y = 0; y < H0; y++) {
+      for (let x = 0; x < W0; x++) {
+        const o = (y * W0 + x) * 4;
+        if (d[o + 3] === 0) continue;
+        const dist = Math.sqrt(D[(y + 1) * W + x + 1]);
+        if (dist <= N) {
+          d[o] = d[o + 1] = d[o + 2] = d[o + 3] = 0;
+          changed++;
+        } else if (dist < N + 1) {
+          // 再往里一圈做半透明过渡，边缘更顺滑
+          d[o + 3] *= dist - N;
+          changed++;
+        }
+      }
+    }
+    if (changed === 0) {
+      setHint('没有需要削去的边缘');
+      return;
+    }
+    pushUndo(before);
+    wctx.putImageData(img, 0, 0);
+    render();
+    setHint(`已削边 ${N}px，处理了 ${changed} 个边缘像素`);
+  }
+  erodeBtn.addEventListener('click', erodeEdges);
+  erodeRange.addEventListener('input', () => { erodeVal.textContent = erodeRange.value + 'px'; });
+
+  // ---------- 裁剪 ----------
+  function cropVals() {
+    const W = work.width, H = work.height;
+    const num = el => Math.max(0, Math.round(+el.value || 0));
+    const t = Math.min(num(cropInputs.t), H - 1);
+    const b = Math.min(num(cropInputs.b), H - 1 - t);
+    const l = Math.min(num(cropInputs.l), W - 1);
+    const r = Math.min(num(cropInputs.r), W - 1 - l);
+    return { t, b, l, r };
+  }
+  function setCropInputs(t, b, l, r) {
+    cropInputs.t.value = t;
+    cropInputs.b.value = b;
+    cropInputs.l.value = l;
+    cropInputs.r.value = r;
+  }
+  function autoTrim() {
+    const W = work.width, H = work.height;
+    const d = wctx.getImageData(0, 0, W, H).data;
+    let minX = W, minY = H, maxX = -1, maxY = -1;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        if (d[(y * W + x) * 4 + 3] > 8) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < 0) {
+      setHint('没有可裁剪的内容');
+      return;
+    }
+    setCropInputs(minY, H - 1 - maxY, minX, W - 1 - maxX);
+    render();
+    setHint('已算出自动裁剪范围，确认后点击"应用裁剪"');
+  }
+  function applyCrop() {
+    const W = work.width, H = work.height;
+    const c = cropVals();
+    if (c.t + c.b + c.l + c.r === 0) {
+      setHint('未设置裁剪范围');
+      return;
+    }
+    const w = W - c.l - c.r, h = H - c.t - c.b;
+    const before = wctx.getImageData(0, 0, W, H);
+    const part = wctx.getImageData(c.l, c.t, w, h);
+    pushUndo(before);
+    work.width = w;
+    work.height = h;
+    wctx.putImageData(part, 0, 0);
+    setCropInputs(0, 0, 0, 0);
+    centerView();
+    render();
+    setHint(`已裁剪为 ${w} × ${h}`);
+  }
+  autoTrimBtn.addEventListener('click', autoTrim);
+  cropBtn.addEventListener('click', applyCrop);
+  Object.values(cropInputs).forEach(el => el.addEventListener('input', render));
+
+  // ---------- 底部标签页 ----------
+  function setTab(t) {
+    tab = t;
+    document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+    paneOutline.hidden = t !== 'outline';
+    paneErode.hidden = t !== 'erode';
+    paneCrop.hidden = t !== 'crop';
+    paneEraser.hidden = t !== 'eraser';
+    clearTimeout(brushTimer);
+    brushPreview.classList.remove('show');
+    if (t === 'crop') setCropInputs(0, 0, 0, 0);
+    render();
+    const tips = {
+      outline: DEFAULT_HINT,
+      erode: '削边：去掉与透明区相邻的边缘像素，可去掉边缘杂色；点击区域仍可消除',
+      crop: '设置上下左右裁剪范围，红框外为将被去掉的部分（可拖动画面缩放平移）',
+      eraser: '橡皮擦：单指拖动擦除，笔触大小见下方滑块；双指缩放平移，撤销可回退整笔',
+    };
+    setHint(tips[t]);
+  }
+  document.querySelectorAll('[data-tab]').forEach(btn => {
+    btn.addEventListener('click', () => setTab(btn.dataset.tab));
+  });
+
+  // ---------- 导出 ----------
+  exportBtn.addEventListener('click', () => {
+    work.toBlob(blob => {
+      if (!blob) { alert('导出失败'); return; }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `sticker-${Date.now()}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }, 'image/png');
+  });
+
+  updateResultInfo();
+})();
+</script>
+</body>
+</html>

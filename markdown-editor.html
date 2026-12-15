@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Markdown 编辑器</title>
+<style>
+  :root {
+    --bg: #fafaf9;
+    --fg: #1c1b1a;
+    --muted: #6f6e69;
+    --panel: #ffffff;
+    --panel-2: #f3f2ee;
+    --code-bg: #f1efe9;
+    --border: #d9d7cf;
+    --accent: #205ea6;
+    --accent-soft: #e6eefc;
+    --danger: #b42318;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1c1b1a;
+      --fg: #e8e6df;
+      --muted: #9a988f;
+      --panel: #262523;
+      --panel-2: #2d2c29;
+      --code-bg: #34322e;
+      --border: #3d3b37;
+      --accent: #6ea8e0;
+      --accent-soft: #1f2a40;
+      --danger: #f4a59d;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1c1b1a;
+    --fg: #e8e6df;
+    --muted: #9a988f;
+    --panel: #262523;
+    --panel-2: #2d2c29;
+    --code-bg: #34322e;
+    --border: #3d3b37;
+    --accent: #6ea8e0;
+    --accent-soft: #1f2a40;
+    --danger: #f4a59d;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    overflow: hidden;
+  }
+
+  /* Layout: docs | editor | splitter | preview. The editor size (--ed) is set from JS. */
+  .app {
+    height: 100vh;
+    height: 100dvh;
+    display: grid;
+    grid-template-columns: 240px var(--ed, 40%) 8px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    padding: 12px;
+    gap: 0;
+  }
+  @media (max-width: 760px) {
+    .app {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 150px var(--ed, 50%) 8px minmax(0, 1fr);
+    }
+  }
+
+  /* ---- document list ---- */
+  aside {
+    grid-column: 1; grid-row: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  aside:focus { outline: none; }
+  aside:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .docs-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .btn {
+    font: inherit;
+    font-size: 13px;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 4px 10px;
+    cursor: pointer;
+  }
+  .btn:hover { border-color: var(--accent); }
+  #list {
+    list-style: none;
+    margin: 0;
+    padding: 6px;
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+  }
+  #list li {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    border-radius: 6px;
+    border-left: 3px solid transparent;
+  }
+  #list li:hover { background: var(--panel-2); }
+  #list li.cursor { background: var(--panel-2); border-left-color: var(--muted); }
+  #list li.active { border-left-color: var(--accent); }
+  #list li.active .row-title { color: var(--accent); font-weight: 600; }
+  aside:focus-visible #list li.cursor { background: var(--accent-soft); border-left-color: var(--accent); }
+  .row-main {
+    flex: 1;
+    min-width: 0;
+    padding: 7px 8px;
+    cursor: pointer;
+  }
+  .row-title, .row-time {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .row-title { font-size: 14px; }
+  .row-time { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .row-del {
+    flex: none;
+    width: 26px; height: 26px;
+    margin-right: 4px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .row-del:hover { color: var(--danger); background: var(--panel-2); }
+  .empty { padding: 16px 12px; color: var(--muted); font-size: 13px; }
+  .empty[hidden] { display: none; }
+  .hint {
+    padding: 8px 12px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  /* ---- editor ---- */
+  .editor-pane {
+    grid-column: 2; grid-row: 1;
+    min-width: 0; min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .bar {
+    flex: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 13px;
+  }
+  #status { white-space: nowrap; }
+  #status.dirty { color: var(--accent); }
+  #source {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    resize: none;
+    border: none;
+    outline: none;
+    padding: 14px 16px;
+    background: transparent;
+    color: var(--fg);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  /* ---- splitter ---- */
+  .splitter {
+    grid-column: 3; grid-row: 1;
+    position: relative;
+    touch-action: none;
+    cursor: col-resize;
+    border-radius: 4px;
+    outline: none;
+  }
+  .splitter::after {
+    content: "";
+    position: absolute;
+    left: 50%; top: 0; bottom: 0;
+    width: 2px;
+    transform: translateX(-50%);
+    background: var(--border);
+    border-radius: 2px;
+    transition: background 0.15s;
+  }
+  .splitter:hover::after,
+  .splitter.dragging::after,
+  .splitter:focus-visible::after { background: var(--accent); }
+  .splitter:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+  @media (max-width: 760px) {
+    .splitter { grid-column: 1; grid-row: 3; cursor: row-resize; }
+    .splitter::after { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 2px; transform: translateY(-50%); }
+  }
+  body.resizing, body.resizing * { cursor: col-resize !important; user-select: none; }
+  @media (max-width: 760px) {
+    body.resizing, body.resizing * { cursor: row-resize !important; }
+  }
+
+  /* ---- preview ---- */
+  #preview {
+    grid-column: 4; grid-row: 1;
+    min-width: 0; min-height: 0;
+    overflow-y: auto;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px 28px;
+    font-size: 16px;
+    line-height: 1.7;
+    overflow-wrap: break-word;
+  }
+  @media (max-width: 760px) {
+    .editor-pane { grid-column: 1; grid-row: 2; }
+    aside { grid-column: 1; grid-row: 1; }
+    #preview { grid-column: 1; grid-row: 4; padding: 16px; }
+  }
+  #preview > :first-child { margin-top: 0; }
+  #preview h1, #preview h2, #preview h3, #preview h4, #preview h5, #preview h6 {
+    line-height: 1.3;
+    margin: 1.2em 0 0.5em;
+  }
+  #preview h1 { font-size: 2em; padding-bottom: 0.3em; border-bottom: 1px solid var(--border); }
+  #preview h2 { font-size: 1.5em; padding-bottom: 0.3em; border-bottom: 1px solid var(--border); }
+  #preview h3 { font-size: 1.25em; }
+  #preview p, #preview ul, #preview ol, #preview blockquote, #preview table, #preview pre { margin: 0.9em 0; }
+  #preview ul, #preview ol { padding-left: 1.6em; }
+  #preview a { color: var(--accent); }
+  #preview img { max-width: 100%; }
+  #preview hr { border: none; border-top: 1px solid var(--border); margin: 1.5em 0; }
+  #preview blockquote { color: var(--muted); border-left: 3px solid var(--border); margin-left: 0; padding: 0 1em; }
+  #preview code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.88em;
+    background: var(--code-bg);
+    padding: 0.15em 0.4em;
+    border-radius: 4px;
+  }
+  #preview pre {
+    background: var(--code-bg);
+    padding: 12px 14px;
+    border-radius: 8px;
+    overflow-x: auto;
+    line-height: 1.5;
+  }
+  #preview pre code { background: none; padding: 0; font-size: 0.85em; }
+  #preview table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; }
+  #preview th, #preview td { border: 1px solid var(--border); padding: 6px 10px; }
+  #preview th { background: var(--panel-2); }
+
+  .mermaid-box {
+    position: relative;
+    height: 360px;
+    margin: 1em 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    touch-action: none;   /* pele handles pan / pinch */
+  }
+  .mermaid-error {
+    padding: 10px 12px;
+    color: var(--danger);
+    white-space: pre-wrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside id="docs" tabindex="0" aria-label="文档列表">
+    <div class="docs-head">
+      <span>文档</span>
+      <button class="btn" id="new" type="button">新建</button>
+    </div>
+    <ul id="list"></ul>
+    <p class="empty" id="empty">还没有保存的文档</p>
+    <div class="hint">列表聚焦时：↑↓ 选择，Enter 打开，Del 删除</div>
+  </aside>
+
+  <section class="editor-pane">
+    <div class="bar">
+      <span id="status">新文档</span>
+      <span id="shortcut"></span>
+    </div>
+    <textarea id="source" spellcheck="false" placeholder="在此输入 Markdown。```mermaid 代码块会用 pele 渲染为图表。"></textarea>
+  </section>
+
+  <div id="splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="调整编辑区与预览区宽度" tabindex="0"></div>
+
+  <section id="preview" aria-label="预览"></section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pele@1.13.0/dist/pele.global.js"></script>
+<script>
+  const DB_NAME = 'markdown-editor';
+  const STORE = 'docs';
+  const PREVIEW_DEBOUNCE_MS = 150;
+  const MIN_PANE = 120;      // smallest editor / preview size in px
+  const SPLITTER_PX = 8;     // must match the splitter track size in CSS
+  const KEY_STEP = 16;       // px per arrow key on the splitter
+
+  const app = document.querySelector('.app');
+  const source = document.getElementById('source');
+  const preview = document.getElementById('preview');
+  const docsEl = document.getElementById('docs');
+  const listEl = document.getElementById('list');
+  const emptyEl = document.getElementById('empty');
+  const statusEl = document.getElementById('status');
+  const splitter = document.getElementById('splitter');
+  const narrow = matchMedia('(max-width: 760px)');
+
+  let docs = [];           // saved docs, newest first: {id, title, ctime, content}
+  let currentId = null;    // saved doc open in the editor; null for an unsaved new doc
+  let currentCtime = null;
+  let savedContent = '';   // editor content as last saved (or '' for a new doc)
+  let cursorId = null;     // row highlighted in the list, the target of keyboard actions
+  let edSize = null;       // editor size in px: width, or height in narrow layout
+  let previewTimer = 0;
+  let diagrams = [];       // live pele instances in the preview
+
+  document.getElementById('shortcut').textContent =
+    /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘S 保存' : 'Ctrl+S 保存';
+
+  // ---- IndexedDB: store of {id, title, ctime, content} ----
+  let dbPromise = null;
+  function openDB() {
+    return dbPromise ??= new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true });
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => { dbPromise = null; reject(req.error); };
+    });
+  }
+  // Runs one request in a transaction and resolves with its result once committed.
+  function tx(mode, makeRequest) {
+    return openDB().then(db => new Promise((resolve, reject) => {
+      const t = db.transaction(STORE, mode);
+      const req = makeRequest(t.objectStore(STORE));
+      let result;
+      req.onsuccess = () => { result = req.result; };
+      t.oncomplete = () => resolve(result);
+      t.onerror = t.onabort = () => reject(t.error || new Error('IndexedDB 事务失败'));
+    }));
+  }
+  const dbAll = () => tx('readonly', s => s.getAll());
+  const dbPut = (doc) => tx('readwrite', s => s.put(doc));   // resolves with the id
+  const dbDelete = (id) => tx('readwrite', s => s.delete(id));
+
+  // ---- helpers ----
+  const isDirty = () => source.value !== savedContent;
+
+  // First non-empty line with its leading # marks removed.
+  function titleOf(text) {
+    const line = text.split('\n').map(l => l.trim()).find(Boolean) ?? '';
+    return line.replace(/^#+\s*/, '').trim() || '未命名';
+  }
+
+  function fmtTime(ts) {
+    return new Date(ts).toLocaleString('zh-CN', {
+      month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+    });
+  }
+
+  function updateStatus() {
+    statusEl.textContent = isDirty() ? '未保存' : currentId !== null ? '已保存' : '新文档';
+    statusEl.classList.toggle('dirty', isDirty());
+  }
+
+  // ---- preview ----
+  function schedulePreview() {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(renderPreview, PREVIEW_DEBOUNCE_MS);
+  }
+
+  function renderPreview() {
+    clearTimeout(previewTimer);
+    for (const d of diagrams) {
+      try { d.destroy(); } catch {}
+    }
+    diagrams = [];
+    preview.innerHTML = marked.parse(source.value);
+    for (const code of preview.querySelectorAll('pre > code.language-mermaid')) {
+      const box = document.createElement('div');
+      box.className = 'mermaid-box';
+      code.parentElement.replaceWith(box);
+      if (typeof pele === 'undefined') {
+        box.className = 'mermaid-error';
+        box.textContent = 'pele 加载失败，无法渲染图表';
+        continue;
+      }
+      try {
+        diagrams.push(pele.mount(box, code.textContent));
+      } catch (err) {
+        box.className = 'mermaid-error';
+        box.textContent = String(err?.message ?? err);
+      }
+    }
+  }
+
+  // ---- document list ----
+  async function refreshList() {
+    docs = (await dbAll()).sort((a, b) => b.ctime - a.ctime || b.id - a.id);
+    renderList();
+  }
+
+  function renderList() {
+    listEl.replaceChildren(...docs.map(d => {
+      const li = document.createElement('li');
+      li.dataset.id = d.id;
+      li.classList.toggle('active', d.id === currentId);
+      li.classList.toggle('cursor', d.id === cursorId);
+
+      const main = document.createElement('div');
+      main.className = 'row-main';
+      main.title = d.title;
+      const title = document.createElement('div');
+      title.className = 'row-title';
+      title.textContent = d.title;
+      const time = document.createElement('div');
+      time.className = 'row-time';
+      time.textContent = fmtTime(d.ctime);
+      main.append(title, time);
+      main.addEventListener('click', () => openDoc(d.id));
+
+      const del = document.createElement('button');
+      del.className = 'row-del';
+      del.type = 'button';
+      del.title = '删除';
+      del.setAttribute('aria-label', '删除 ' + d.title);
+      del.textContent = '✕';
+      del.addEventListener('click', (e) => {
+        e.stopPropagation();
+        removeDoc(d.id);
+      });
+
+      li.append(main, del);
+      return li;
+    }));
+    emptyEl.hidden = docs.length > 0;
+  }
+
+  async function openDoc(id) {
+    const d = docs.find(x => x.id === id);
+    if (!d) return;
+    cursorId = id;
+    if (id === currentId) return renderList();
+    if (isDirty() && !confirm('当前文档有未保存的修改，确定切换吗？')) return renderList();
+    currentId = d.id;
+    currentCtime = d.ctime;
+    savedContent = d.content;
+    source.value = d.content;
+    renderPreview();
+    renderList();
+    updateStatus();
+  }
+
+  function newDoc() {
+    if (isDirty() && !confirm('当前文档有未保存的修改，确定新建吗？')) return;
+    currentId = null;
+    currentCtime = null;
+    savedContent = '';
+    cursorId = null;
+    source.value = '';
+    renderPreview();
+    renderList();
+    updateStatus();
+    source.focus();
+  }
+
+  async function save() {
+    const content = source.value;
+    const doc = { title: titleOf(content), ctime: currentCtime ?? Date.now(), content };
+    if (currentId !== null) doc.id = currentId;
+    try {
+      const id = await dbPut(doc);
+      currentId = id;
+      currentCtime = doc.ctime;
+      savedContent = content;
+      cursorId = id;
+      await refreshList();
+      updateStatus();
+      statusEl.textContent = '已保存 ✓';
+    } catch (err) {
+      statusEl.textContent = '保存失败：' + (err?.message ?? err);
+    }
+  }
+
+  async function removeDoc(id) {
+    const idx = docs.findIndex(d => d.id === id);
+    const neighbour = docs[idx + 1]?.id ?? docs[idx - 1]?.id ?? null;
+    try {
+      await dbDelete(id);
+    } catch (err) {
+      statusEl.textContent = '删除失败：' + (err?.message ?? err);
+      return;
+    }
+    if (id === currentId) {
+      currentId = null;
+      currentCtime = null;
+      savedContent = '';
+      source.value = '';
+      renderPreview();
+    }
+    if (cursorId === id) cursorId = neighbour;
+    await refreshList();
+    updateStatus();
+  }
+
+  // ---- list keyboard: ↑↓ move, Enter opens, Del deletes ----
+  docsEl.addEventListener('keydown', (e) => {
+    const idx = docs.findIndex(d => d.id === cursorId);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!docs.length) return;
+      e.preventDefault();
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      const next = docs[Math.min(Math.max(idx + step, 0), docs.length - 1)];
+      cursorId = next.id;
+      renderList();
+      listEl.querySelector(`li[data-id="${next.id}"]`)?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      if (cursorId === null) return;
+      e.preventDefault();
+      openDoc(cursorId);
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {   // Mac's "delete" key sends Backspace
+      if (cursorId === null) return;
+      e.preventDefault();
+      removeDoc(cursorId);
+    }
+  });
+
+  document.getElementById('new').addEventListener('click', newDoc);
+
+  // ---- save shortcut ----
+  window.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      save();
+    }
+  });
+
+  source.addEventListener('input', () => {
+    updateStatus();
+    schedulePreview();
+  });
+
+  window.addEventListener('beforeunload', (e) => {
+    if (isDirty()) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+
+  // ---- resizable split between editor and preview ----
+  // Sizes of the grid's content box (inside .app's padding).
+  function sizes() {
+    const cs = getComputedStyle(app);
+    const side = narrow.matches ? docsEl.offsetHeight : docsEl.offsetWidth;
+    const padBefore = parseFloat(narrow.matches ? cs.paddingTop : cs.paddingLeft);
+    const padAll = narrow.matches
+      ? parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)
+      : parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+    const inner = (narrow.matches ? app.clientHeight : app.clientWidth) - padAll;
+    return { side, padBefore, total: inner - side - SPLITTER_PX };
+  }
+  function clampEd(px, total) {
+    return Math.min(Math.max(px, MIN_PANE), Math.max(total - MIN_PANE, MIN_PANE));
+  }
+  function layout() {
+    const { total } = sizes();
+    edSize = clampEd(edSize ?? total / 2, total);
+    app.style.setProperty('--ed', edSize + 'px');
+  }
+  function setEd(px) {
+    edSize = px;
+    layout();
+  }
+
+  splitter.addEventListener('pointerdown', (e) => {
+    splitter.setPointerCapture(e.pointerId);
+    splitter.classList.add('dragging');
+    document.body.classList.add('resizing');
+  });
+  splitter.addEventListener('pointermove', (e) => {
+    if (!splitter.hasPointerCapture(e.pointerId)) return;
+    const rect = app.getBoundingClientRect();
+    const { side, padBefore } = sizes();
+    const pos = (narrow.matches ? e.clientY - rect.top : e.clientX - rect.left) - padBefore;
+    // The editor ends where the splitter starts; the splitter's centre is SPLITTER_PX / 2 in.
+    setEd(pos - side - SPLITTER_PX / 2);
+  });
+  const endDrag = (e) => {
+    if (splitter.hasPointerCapture(e.pointerId)) splitter.releasePointerCapture(e.pointerId);
+    splitter.classList.remove('dragging');
+    document.body.classList.remove('resizing');
+  };
+  splitter.addEventListener('pointerup', endDrag);
+  splitter.addEventListener('pointercancel', endDrag);
+  splitter.addEventListener('keydown', (e) => {
+    const keys = { ArrowLeft: -KEY_STEP, ArrowUp: -KEY_STEP, ArrowRight: KEY_STEP, ArrowDown: KEY_STEP };
+    if (!(e.key in keys)) return;
+    e.preventDefault();
+    setEd(edSize + keys[e.key]);
+  });
+
+  // Keep the split sensible across window resizes and layout switches.
+  window.addEventListener('resize', layout);
+  narrow.addEventListener('change', () => { edSize = null; layout(); });
+
+  // ---- init: always start with a new, empty document ----
+  layout();
+  renderPreview();
+  updateStatus();
+  refreshList().catch(err => {
+    statusEl.textContent = '无法打开本地数据库：' + (err?.message ?? err);
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Static Index</title>
+<meta name="description" content="静态页面功能入口">
+<style>
+  :root {
+    --bg: #f4f5f8;
+    --fg: #1d2330;
+    --muted: #6b7280;
+    --card: #ffffff;
+    --card-hover: #f0f4ff;
+    --border: #d6dbe3;
+    --accent: #3b6fd8;
+    --accent-soft: #e6eefc;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(30, 40, 70, 0.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #14171d;
+      --fg: #e6e8ec;
+      --muted: #8a93a3;
+      --card: #1c2129;
+      --card-hover: #232a36;
+      --border: #323a46;
+      --accent: #7aa2f7;
+      --accent-soft: #1f2a40;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #14171d;
+    --fg: #e6e8ec;
+    --muted: #8a93a3;
+    --card: #1c2129;
+    --card-hover: #232a36;
+    --border: #323a46;
+    --accent: #7aa2f7;
+    --accent-soft: #1f2a40;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    min-height: 100vh;
+    padding: 48px 16px 64px;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; }
+
+  header { text-align: center; margin-bottom: 40px; }
+  header .logo {
+    width: 56px; height: 56px; margin: 0 auto 16px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #3b6fd8, #8b5cf6);
+    display: grid; place-items: center;
+    color: #fff; font-weight: 700; font-size: 24px;
+    box-shadow: var(--shadow);
+  }
+  header h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.01em; }
+  header p { color: var(--muted); margin-top: 6px; font-size: 15px; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 18px;
+  }
+  a.card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 28px 24px;
+    min-height: 168px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow: var(--shadow);
+    color: inherit;
+    text-decoration: none;
+    transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  }
+  a.card:hover, a.card:focus-visible {
+    transform: translateY(-3px);
+    background: var(--card-hover);
+    border-color: var(--accent);
+    outline: none;
+  }
+  a.card:active { transform: translateY(-1px); }
+  .icon {
+    width: 48px; height: 48px;
+    border-radius: 12px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    display: grid; place-items: center;
+    font-size: 22px; font-weight: 700;
+  }
+  .card-title { font-size: 19px; font-weight: 650; }
+  .card-desc { color: var(--muted); font-size: 14px; }
+  .card-tag {
+    margin-top: auto;
+    align-self: flex-start;
+    font-size: 12px;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 48px; }
+
+  @media (max-width: 480px) {
+    body { padding: 32px 16px 48px; }
+    header h1 { font-size: 24px; }
+    .grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">E</div>
+    <h1>功能入口</h1>
+    <p>选择一个工具开始</p>
+  </header>
+
+  <main class="grid">
+    <a class="card" href="string-convert.html">
+      <div class="icon">⇄</div>
+      <div class="card-title">String Convert</div>
+      <div class="card-desc">字符串格式互转：base64、json-string、jsonl-json 等；JS 压缩 / 格式化（按需加载 esbuild-wasm）。</div>
+      <span class="card-tag">string-convert.html</span>
+    </a>
+
+    <a class="card" href="mermaid.html">
+      <div class="icon">◇</div>
+      <div class="card-title">Mermaid Playground</div>
+      <div class="card-desc">在线编写并预览 Mermaid 图表。</div>
+      <span class="card-tag">mermaid.html</span>
+    </a>
+
+    <a class="card" href="markdown-editor.html">
+      <div class="icon">M↓</div>
+      <div class="card-title">Markdown 编辑器</div>
+      <div class="card-desc">左侧源码、右侧实时预览，支持 Mermaid 图表；⌘S 保存到本地，文档列表可加载和删除。</div>
+      <span class="card-tag">markdown-editor.html</span>
+    </a>
+
+    <a class="card" href="webrtc-demo-camera.html">
+      <div class="icon">◉</div>
+      <div class="card-title">摄像头 Demo</div>
+      <div class="card-desc">WebRTC 摄像头授权与切换，支持多摄像头选择。</div>
+      <span class="card-tag">webrtc-demo-camera.html</span>
+    </a>
+
+    <a class="card" href="sticker-maker.html">
+      <div class="icon">☺</div>
+      <div class="card-title">表情包工具</div>
+      <div class="card-desc">导入图片、缩放、连通/相似色去背景、描白边或黑边，导出 PNG。</div>
+      <span class="card-tag">sticker-maker.html</span>
+    </a>
+  </main>
+
+  <footer>静态页面 · /static</footer>
+</div>
+</body>
+</html>

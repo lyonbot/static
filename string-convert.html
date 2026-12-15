@@ -1,0 +1,1012 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>String Convert</title>
+<script src="https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/dist/js-yaml.min.js"></script><style>
+  :root {
+    --bg: #f4f5f8;
+    --fg: #1d2330;
+    --muted: #6b7280;
+    --panel: #ffffff;
+    --head: #eceff4;
+    --border: #d6dbe3;
+    --accent: #3b6fd8;
+    --err: #c62828;
+    --ok: #2e7d32;
+    --tok-kw: #a626a4;
+    --tok-str: #0b7a3e;
+    --tok-num: #b35900;
+    --tok-key: #1d5fbf;
+    --tok-com: #8a909b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #14171d;
+      --fg: #e6e8ec;
+      --muted: #8a93a3;
+      --panel: #1c2129;
+      --head: #242a34;
+      --border: #323a46;
+      --accent: #7aa2f7;
+      --err: #ff7b7b;
+      --ok: #7bd88f;
+      --tok-kw: #c678dd;
+      --tok-str: #98c379;
+      --tok-num: #d19a66;
+      --tok-key: #61afef;
+      --tok-com: #7f8896;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #14171d;
+    --fg: #e6e8ec;
+    --muted: #8a93a3;
+    --panel: #1c2129;
+    --head: #242a34;
+    --border: #323a46;
+    --accent: #7aa2f7;
+    --err: #ff7b7b;
+    --ok: #7bd88f;
+    --tok-kw: #c678dd;
+    --tok-str: #98c379;
+    --tok-num: #d19a66;
+    --tok-key: #61afef;
+    --tok-com: #7f8896;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+  }
+  header h1 { font-size: 16px; margin: 0; }
+  .hl-toggle { margin-left: auto; }
+  label { font-size: 13px; color: var(--muted); }
+  .seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+  }
+  /* each button has its own border; -1px margins overlap neighbours' borders */
+  .seg button {
+    margin: -1px;
+    border-radius: 0;
+    background: var(--panel);
+  }
+  .seg button:hover { position: relative; }
+  .seg button:hover:not([aria-pressed="true"]) { color: var(--accent); }
+  .seg button[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--panel);
+  }
+
+  main {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px;
+  }
+  @media (max-width: 800px) {
+    main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  }
+
+  .pane {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .pane-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--head);
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .pane-head .name { color: var(--accent); }
+  .pane-head .sep { color: var(--muted); font-weight: 400; margin: 0 4px; }
+  .pane-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+  .ln {
+    font-weight: 400;
+    color: var(--muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .goto-input {
+    width: 90px;
+    font: inherit;
+    font-size: 13px;
+    padding: 4px 6px;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--fg);
+  }
+  .goto-input[hidden] { display: none; }
+  .js-engine {
+    font: inherit;
+    font-size: 13px;
+    padding: 4px 6px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--fg);
+  }
+  .js-engine[hidden] { display: none; }
+  button {
+    font: inherit;
+    font-size: 13px;
+    padding: 5px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--fg);
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* shown left of "Ln" when the selection is a unix timestamp. Absolutely
+     positioned so it takes no space in the header and nothing shifts */
+  .pane-tools { position: relative; }
+  .ts-hint {
+    position: absolute;
+    right: 100%;
+    top: 50%;
+    transform: translateY(-50%);
+    margin-right: 8px;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent);
+  }
+
+  /* the highlighted <pre> sits under a transparent textarea; both share one box
+     and one text layout, so the caret and selection line up with the colours */
+  .editor {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+  }
+  .editor textarea,
+  .hl {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 12px;
+    border: none;
+    outline: none;
+    resize: none;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 14px;
+    line-height: 1.5;
+    tab-size: 2;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    scrollbar-gutter: stable;
+  }
+  textarea {
+    background: transparent;
+    color: transparent;
+    caret-color: var(--fg);
+    overflow: auto;
+  }
+  textarea:focus { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+  .hl {
+    margin: 0;
+    overflow: hidden;
+    pointer-events: none;
+    color: var(--fg);
+    background: transparent;
+  }
+  .hl code { font: inherit; }
+  /* sugar-high colours each token with var(--sh-<type>) */
+  .hl {
+    --sh-identifier: var(--fg);
+    --sh-keyword: var(--tok-kw);
+    --sh-string: var(--tok-str);
+    --sh-class: var(--tok-key);
+    --sh-property: var(--tok-key);
+    --sh-entity: var(--tok-num);
+    --sh-jsxliterals: var(--tok-num);
+    --sh-sign: var(--muted);
+    --sh-comment: var(--tok-com);
+  }
+  .hl .sh__token--comment { font-style: italic; }
+
+  footer {
+    padding: 6px 16px;
+    font-size: 12px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    min-height: 30px;
+  }
+  footer.error { color: var(--err); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>String Convert</h1>
+  <label id="modeLabel">Mode</label>
+  <div class="seg" role="group" aria-labelledby="modeLabel">
+    <button type="button" data-mode="base64" aria-pressed="true">base64</button>
+    <button type="button" data-mode="json-string" aria-pressed="false">json-string</button>
+    <button type="button" data-mode="jsonl-json" aria-pressed="false">jsonl-json</button>
+    <button type="button" data-mode="query-yaml" aria-pressed="false">query-yaml</button>
+    <button type="button" data-mode="uri" aria-pressed="false">encodeURIComponent</button>
+    <button type="button" data-mode="yaml-json" aria-pressed="false">yaml-json</button>
+    <button type="button" data-mode="js" aria-pressed="false">JS minify / beautify</button>
+  </div>
+  <select id="jsEngine" class="js-engine" hidden aria-label="JS engine" title="auto: Babel only for TS-only syntax, esbuild otherwise. babel: always Babel for beautify. esbuild: always esbuild, types stripped. Minify always uses esbuild.">
+    <option value="auto">auto</option>
+    <option value="babel">babel</option>
+    <option value="esbuild">esbuild</option>
+  </select>
+  <button type="button" id="hlToggle" class="hl-toggle" aria-pressed="true" title="Syntax highlighting">Highlight: on</button>
+</header>
+
+<footer id="status">Ready</footer>
+
+<main>
+  <section class="pane">
+    <div class="pane-head">
+      <span><span class="name" id="leftName">base64</span></span>
+      <div class="pane-tools">
+        <span class="ts-hint" id="leftTs" hidden></span>
+        <span class="ln" id="leftLn" aria-live="polite">Ln 1</span>
+        <input type="text" class="goto-input" id="leftGotoInput" placeholder="3 or 2-5" hidden aria-label="Go to line or line range" autocomplete="off">
+        <button type="button" data-goto="left">Goto</button>
+        <button type="button" id="leftRepair" hidden title="Fix malformed JSON with jsonrepair (Ctrl+Z to undo)">Repair</button>
+        <button type="button" data-copy="left">Copy all</button>
+      </div>
+    </div>
+    <div class="editor">
+      <pre class="hl" id="leftHl" aria-hidden="true"><code></code></pre>
+    <textarea id="left" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="Type or paste here…"></textarea>
+    </div>
+  </section>
+
+  <section class="pane">
+    <div class="pane-head">
+      <span><span class="name" id="rightName">decoded</span></span>
+      <div class="pane-tools">
+        <span class="ts-hint" id="rightTs" hidden></span>
+        <span class="ln" id="rightLn" aria-live="polite">Ln 1</span>
+        <input type="text" class="goto-input" id="rightGotoInput" placeholder="3 or 2-5" hidden aria-label="Go to line or line range" autocomplete="off">
+        <button type="button" data-goto="right">Goto</button>
+        <button type="button" id="rightRepair" hidden title="Fix malformed JSON with jsonrepair (Ctrl+Z to undo)">Repair</button>
+        <button type="button" data-copy="right">Copy all</button>
+      </div>
+    </div>
+    <div class="editor">
+      <pre class="hl" id="rightHl" aria-hidden="true"><code></code></pre>
+    <textarea id="right" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="Type or paste here…"></textarea>
+    </div>
+  </section>
+</main>
+
+<script>
+  // Each mode defines the two sides and how to convert in each direction.
+  // "left" is the encoded / source side, "right" is the decoded / target side.
+  const MODES = {
+    base64: {
+      names: ['base64', 'decoded'],
+      hl: [null, null],
+      // left -> right
+      toRight: s => b64Decode(s),
+      // right -> left
+      toLeft: s => b64Encode(s),
+    },
+    uri: {
+      names: ['encoded', 'decoded'],
+      hl: [null, null],
+      toRight: s => decodeURIComponent(s),
+      toLeft: s => encodeURIComponent(s),
+    },
+    'yaml-json': {
+      names: ['YAML', 'JSON'],
+      hl: ['yaml', 'json'],
+      repair: [null, repairJSON],
+      toRight: s => {
+        if (!window.jsyaml) throw new Error('js-yaml failed to load from CDN');
+        const v = jsyaml.load(s);
+        return v === undefined ? '' : JSON.stringify(v, null, 2);
+      },
+      toLeft: s => {
+        if (!window.jsyaml) throw new Error('js-yaml failed to load from CDN');
+        return jsyaml.dump(JSON.parse(s), { indent: 2, lineWidth: -1, noRefs: true });
+      },
+    },
+    'jsonl-json': {
+      names: ['JSONL', 'JSON array'],
+      hl: ['json', 'json'],
+      repair: [repairJSONL, repairJSON],
+      // one JSON value per line -> pretty-printed JSON array (blank lines skipped)
+      toRight: s => {
+        const items = [];
+        s.split('\n').forEach((line, i) => {
+          if (line.trim() === '') return;
+          try {
+            items.push(JSON.parse(line));
+          } catch (e) {
+            throw new Error(`line ${i + 1}: ${e.message}`);
+          }
+        });
+        return JSON.stringify(items, null, 2);
+      },
+      // JSON array -> one compact JSON value per line
+      toLeft: s => {
+        const v = JSON.parse(s);
+        if (!Array.isArray(v)) throw new Error('JSON must be an array');
+        return v.map(item => JSON.stringify(item)).join('\n');
+      },
+    },
+    'json-string': {
+      names: ['raw', 'JSON string'],
+      hl: [null, 'json'],
+      repair: [null, repairJSON],
+      // raw text -> quoted, escaped JSON string literal
+      toRight: s => JSON.stringify(s),
+      // JSON string literal -> raw text
+      toLeft: s => {
+        const v = JSON.parse(s);
+        if (typeof v !== 'string') throw new Error('JSON must be a string literal');
+        return v;
+      },
+    },
+    'query-yaml': {
+      names: ['query', 'YAML'],
+      hl: [null, 'yaml'],
+      // a=1&b=x -> YAML mapping; repeated keys become lists
+      toRight: s => {
+        if (!window.jsyaml) throw new Error('js-yaml failed to load from CDN');
+        const obj = {};
+        for (const [k, raw] of new URLSearchParams(s.replace(/^\?/, ''))) {
+          // plain integers within the safe range are emitted as YAML numbers;
+          // leading zeros stay strings so "007" is not silently changed
+          // "true" / "false" become YAML booleans
+          let v = raw;
+          if (/^-?(0|[1-9]\d*)$/.test(raw) && Number.isSafeInteger(Number(raw))) v = Number(raw);
+          else if (raw === 'true' || raw === 'false') v = raw === 'true';
+          if (!(k in obj)) obj[k] = v;
+          else if (Array.isArray(obj[k])) obj[k].push(v);
+          else obj[k] = [obj[k], v];
+        }
+        return jsyaml.dump(obj, { indent: 2, lineWidth: -1, noRefs: true });
+      },
+      // YAML mapping -> query string; list values become repeated keys
+      toLeft: s => {
+        if (!window.jsyaml) throw new Error('js-yaml failed to load from CDN');
+        const obj = jsyaml.load(s);
+        if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) {
+          throw new Error('YAML must be a mapping');
+        }
+        const params = new URLSearchParams();
+        for (const [k, v] of Object.entries(obj)) {
+          const items = Array.isArray(v) ? v : [v];
+          for (const item of items) {
+            if (item !== null && typeof item === 'object') {
+              throw new Error(`nested value under "${k}" cannot be a query string`);
+            }
+            params.append(k, item === null ? '' : String(item));
+          }
+        }
+        return params.toString();
+      },
+    },
+    js: {
+      names: ['minified', 'beautified'],
+      hl: ['javascript', 'javascript'],
+      // only this mode pulls in esbuild-wasm (and Babel for TS beautify), see loadEsbuild() and loadBabel()
+      // engine picker (#jsEngine) is shown only while this mode is active
+      lazy: true,
+      // left -> right: re-print with indentation, input is read as TypeScript
+      // and the types are kept
+      toRight: s => beautifyTS(s),
+      // right -> left: strip types, whitespace and shorten
+      toLeft: s => minifyTS(s),
+    },
+  };
+
+  // Babel standalone (~3 MB) is fetched only the first time beautify runs.
+  // It is loaded as a classic script because the bundle is UMD (global Babel).
+  // The promise is cached; a failed load is dropped so the next run retries.
+  const BABEL_URL = 'https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.10/babel.min.js';
+  let babelP = null;
+  function loadBabel() {
+    if (!babelP) {
+      babelP = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = BABEL_URL;
+        s.onload = () => (window.Babel ? resolve(window.Babel) : reject(new Error('no global Babel')));
+        s.onerror = () => { s.remove(); reject(new Error('network error')); };
+        document.head.appendChild(s);
+      }).catch(e => {
+        babelP = null;
+        throw new Error(`@babel/standalone failed to load from CDN (${e.message})`);
+      });
+    }
+    return babelP;
+  }
+
+  // Beautify keeps TypeScript syntax (types, interfaces, enums, `as`, ...) and
+  // only re-prints the code, so the output is still TS. Babel is slow, so it
+  // runs only when the input matches a TS-only pattern (see TS_HINTS);
+  // everything else goes through esbuild.
+  // Engine picker: auto (default, keyword-gated), babel (always Babel for
+  // beautify) or esbuild (always esbuild, so types are stripped even when
+  // beautifying). Minify is always esbuild, Babel cannot minify.
+  const jsEngineEl = document.getElementById('jsEngine');
+  function beautifyTS(s) {
+    const engine = jsEngineEl.value;
+    if (engine === 'esbuild') return esbuildTransform(s, 'ts', false);
+    if (engine === 'auto' && !looksLikeTS(s)) return esbuildTransform(s, 'js', false);
+    return beautifyWithBabel(s);
+  }
+  async function beautifyWithBabel(s) {
+    const Babel = await loadBabel();
+    const { code } = Babel.transform(s, {
+      parserOpts: { plugins: ['typescript'] },
+      sourceType: 'unambiguous',
+      configFile: false,
+      babelrc: false,
+    });
+    return code;
+  }
+
+  // Heuristics for TypeScript-only syntax. A false positive only costs speed
+  // (Babel is used); a false negative on TS input is rare and means the types
+  // are dropped, so the list errs on the side of matching.
+  const TS_HINTS = [
+    /\benum\s+\w+\s*\{/,                                // enum E { A, B }
+    /\binterface\s+\w+(\s*<[^>]*>)?(\s+extends\s+[\w.,\s<>]+)?\s*\{/, // interface I { ... }
+    /\btype\s+\w+(\s*<[^>]*>)?\s*=/,                    // type T = string
+    /\b(var|let|const)\s+\w+\s*:/,                      // let x: number
+    /\bfunction\s*\w*\s*<\s*\w/,                        // function f<T>(
+    /\bclass\s+\w+\s*<\s*\w/,                           // class C<T>
+    /\)\s*:\s*[\w<>\[\]|&. ]+\s*\{/,                    // function f(): number {
+    /\(\s*\w+\??\s*:\s*[\w\[\]<>|&.]+/,                 // function f(x: number)
+    /\bas\s+(const|any|unknown|string|number|boolean|never)\b/, // x as string
+    /\b(public|private|protected|readonly)\s+\w+/,      // constructor(private x)
+  ];
+  function looksLikeTS(s) {
+    return TS_HINTS.some(re => re.test(s));
+  }
+
+  // esbuild-wasm (~13 MB wasm) is fetched only the first time minify runs.
+  // The promise is cached so initialize() runs once; a failed load is
+  // dropped so the next conversion retries.
+  const ESBUILD_BASE = 'https://cdn.jsdelivr.net/npm/esbuild-wasm@0.28.2';
+  let esbuildP = null;
+  function loadEsbuild() {
+    if (!esbuildP) {
+      esbuildP = import(`${ESBUILD_BASE}/esm/browser.min.js`)
+        .then(async esbuild => {
+          await esbuild.initialize({ wasmURL: `${ESBUILD_BASE}/esbuild.wasm` });
+          return esbuild;
+        })
+        .catch(e => {
+          esbuildP = null;
+          throw new Error(`esbuild-wasm failed to load from CDN (${e.message})`);
+        });
+    }
+    return esbuildP;
+  }
+
+  // Minify erases TypeScript types (esbuild's ts loader) so the output is
+  // plain JS. Plain JS input uses the js loader.
+  function esbuildTransform(s, loader, minify) {
+    return loadEsbuild().then(esbuild => esbuild.transform(s, { loader, minify })).then(r => r.code);
+  }
+  function minifyTS(s) {
+    const loader = jsEngineEl.value === 'auto' && !looksLikeTS(s) ? 'js' : 'ts';
+    return esbuildTransform(s, loader, true);
+  }
+
+  // UTF-8 aware base64 (plain btoa/atob break on non-Latin1 text)
+  function b64Encode(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (const b of bytes) bin += String.fromCharCode(b);
+    return btoa(bin);
+  }
+
+  function b64Decode(str) {
+    // accept whitespace-wrapped and URL-safe variants too
+    const clean = str.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(clean);
+    const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  }
+
+  // jsonrepair (tolerant JSON: trailing commas, single quotes, unquoted keys,
+  // missing closers, comments) loads from the CDN on the first repair
+  const JSONREPAIR_URL = 'https://cdn.jsdelivr.net/npm/jsonrepair@3.15.0/lib/esm/index.js';
+  let jsonrepairP = null;
+  function loadJsonrepair() {
+    if (!jsonrepairP) {
+      jsonrepairP = import(JSONREPAIR_URL)
+        .then(m => m.jsonrepair)
+        .catch(e => {
+          jsonrepairP = null;
+          throw new Error(`jsonrepair failed to load from CDN (${e.message})`);
+        });
+    }
+    return jsonrepairP;
+  }
+
+  async function repairJSON(s) {
+    const jsonrepair = await loadJsonrepair();
+    return jsonrepair(s);
+  }
+
+  // JSONL is repaired line by line so it stays one value per line; jsonrepair on
+  // the whole text would wrap several lines into one array. Valid lines are kept.
+  async function repairJSONL(s) {
+    const jsonrepair = await loadJsonrepair();
+    return s.split('\n').map((line, i) => {
+      if (line.trim() === '') return line;
+      try {
+        JSON.parse(line);
+        return line;
+      } catch {}
+      try {
+        return JSON.stringify(JSON.parse(jsonrepair(line)));
+      } catch (e) {
+        throw new Error(`line ${i + 1}: ${e.message}`);
+      }
+    }).join('\n');
+  }
+
+  const $ = id => document.getElementById(id);
+  const leftEl = $('left');
+  const rightEl = $('right');
+  const repairBtns = { left: $('leftRepair'), right: $('rightRepair') };
+  const modeButtons = document.querySelectorAll('[data-mode]');
+  const statusEl = $('status');
+  const DEBOUNCE_MS = 250;
+  const timers = { left: 0, right: 0 };
+  let modeKey = document.querySelector('[data-mode][aria-pressed="true"]').dataset.mode;
+  let mode = MODES[modeKey];
+
+  function setStatus(msg, isError = false) {
+    statusEl.textContent = msg;
+    statusEl.classList.toggle('error', isError);
+  }
+
+  const hlEls = { left: $('leftHl'), right: $('rightHl') };
+  const lnEls = { left: $('leftLn'), right: $('rightLn') };
+  const tsEls = { left: $('leftTs'), right: $('rightTs') };
+  const gotoInputs = { left: $('leftGotoInput'), right: $('rightGotoInput') };
+  const hlToggle = $('hlToggle');
+  const HL_KEY = 'string-convert.highlight';
+  // localStorage can be blocked or throw (private mode); default to on then
+  let hlOn = true;
+  try { hlOn = localStorage.getItem(HL_KEY) !== 'off'; } catch {}
+  function applyHlToggle() {
+    hlToggle.setAttribute('aria-pressed', String(hlOn));
+    hlToggle.textContent = hlOn ? 'Highlight: on' : 'Highlight: off';
+  }
+  applyHlToggle();
+  hlToggle.addEventListener('click', () => {
+    hlOn = !hlOn;
+    try { localStorage.setItem(HL_KEY, hlOn ? 'on' : 'off'); } catch {}
+    applyHlToggle();
+    paint('left');
+    paint('right');
+  });
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  // Re-render one side's highlighted copy. Runs on every edit (not debounced)
+  // so the text under the transparent textarea never lags behind what is typed.
+  function paint(side) {
+    const ta = side === 'left' ? leftEl : rightEl;
+    const pre = hlEls[side];
+    const text = ta.value;
+    const lang = mode.hl[side === 'left' ? 0 : 1];
+    let html = escapeHtml(text);
+    if (hlOn && lang && sugarHigh) {
+      try {
+        html = sugarHigh(text, { lang });
+      } catch {
+        // unknown language or highlighter failure: fall back to plain text
+      }
+    }
+    // a trailing newline adds no visible line in <pre>, so pad it to keep the caret line
+    pre.firstElementChild.innerHTML = html + (text.endsWith('\n') ? ' ' : '');
+    syncScroll(side);
+    updateLine(side);
+  }
+
+  // 1-based line number of a character offset (the line the offset sits on)
+  function lineAt(text, pos) {
+    let n = 1;
+    for (let i = 0; i < pos; i++) if (text.charCodeAt(i) === 10) n++;
+    return n;
+  }
+
+  // Shows "Ln 3" for a caret, or "Ln 3–7" when lines are selected. A selection
+  // ending right after a newline does not count that next line (as in indentLines).
+  function updateLine(side) {
+    const ta = side === 'left' ? leftEl : rightEl;
+    const { value, selectionStart: s, selectionEnd: e } = ta;
+    const end = e > s && value[e - 1] === '\n' ? e - 1 : e;
+    const first = lineAt(value, s);
+    const last = lineAt(value, end);
+    lnEls[side].textContent = first === last
+      ? `Ln ${first}`
+      : `Ln ${first}–${last} (${last - first + 1} lines)`;
+    updateTs(side);
+  }
+
+  // A selection that is a bare unix timestamp, in seconds (1980 to 2038) or
+  // milliseconds (same span), is shown as local time above the textarea.
+  // The range is 1980-01-01T00:00:00Z to 2038-12-31T23:59:59Z. The two spans
+  // do not overlap, so the magnitude of the number tells seconds from ms.
+  const TS_MIN_SEC = 315532800;
+  const TS_MAX_SEC = 2177452799;
+  function timestampHint(text) {
+    const m = text.match(/^\s*(\d+)\s*$/);
+    if (!m) return null;
+    const n = Number(m[1]);
+    let ms;
+    let unit;
+    if (n >= TS_MIN_SEC && n <= TS_MAX_SEC) { ms = n * 1000; unit = 'sec'; }
+    else if (n >= TS_MIN_SEC * 1000 && n <= TS_MAX_SEC * 1000 + 999) { ms = n; unit = 'ms'; }
+    else return null;
+    const d = new Date(ms);
+    const p = v => String(v).padStart(2, '0');
+    const local = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} `
+      + `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+    return `${local}  (unix ${unit}, local time)`;
+  }
+  function updateTs(side) {
+    const ta = side === 'left' ? leftEl : rightEl;
+    const hint = timestampHint(ta.value.slice(ta.selectionStart, ta.selectionEnd));
+    tsEls[side].hidden = !hint;
+    tsEls[side].textContent = hint || '';
+  }
+
+  // Offsets of the first character and the line end (the newline) of line n (1-based)
+  function lineBounds(text, n) {
+    let start = 0;
+    for (let i = 1; i < n; i++) start = text.indexOf('\n', start) + 1;
+    let end = text.indexOf('\n', start);
+    if (end === -1) end = text.length;
+    return [start, end];
+  }
+
+  // Select lines a..b (1-based, inclusive) in full and scroll them into view
+  function gotoLines(side, a, b = a) {
+    const ta = side === 'left' ? leftEl : rightEl;
+    const text = ta.value;
+    const total = text.split('\n').length;
+    if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b > total || a > b) {
+      setStatus(`Lines must be within 1 to ${total}, e.g. 3 or 2-5`, true);
+      return false;
+    }
+    const [start] = lineBounds(text, a);
+    const [, end] = lineBounds(text, b);
+    ta.focus();
+    ta.setSelectionRange(start, end);
+    syncScroll(side);
+    updateLine(side);
+    setStatus(a === b ? `Went to line ${a}` : `Selected lines ${a}–${b}`);
+    return true;
+  }
+
+  // Accepts "3" or a range "2-5" (hyphen or en dash)
+  function parseLines(str) {
+    const m = str.trim().match(/^(\d+)\s*[-–]\s*(\d+)$|^(\d+)$/);
+    if (!m) return null;
+    if (m[3] !== undefined) return [Number(m[3]), Number(m[3])];
+    return [Number(m[1]), Number(m[2])];
+  }
+
+  // Goto button opens a small box; Enter jumps, Escape or blur closes it
+  function openGoto(side) {
+    const input = gotoInputs[side];
+    const ta = side === 'left' ? leftEl : rightEl;
+    const { value, selectionStart: s, selectionEnd: e } = ta;
+    const end = e > s && value[e - 1] === '\n' ? e - 1 : e;
+    const first = lineAt(value, s);
+    const last = lineAt(value, end);
+    input.value = first === last ? String(first) : `${first}-${last}`;
+    input.hidden = false;
+    input.focus();
+    input.select();
+  }
+  function closeGoto(side) {
+    gotoInputs[side].hidden = true;
+  }
+  ['left', 'right'].forEach(side => {
+    const input = gotoInputs[side];
+    const ta = side === 'left' ? leftEl : rightEl;
+    document.querySelector(`[data-goto="${side}"]`).addEventListener('click', () => openGoto(side));
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const range = parseLines(input.value);
+        if (range && gotoLines(side, ...range)) closeGoto(side);
+        else if (!range) {
+          setStatus('Enter a line like 3 or a range like 2-5', true);
+          input.select();
+        } else input.select();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeGoto(side);
+        ta.focus();
+      }
+    });
+    input.addEventListener('blur', () => closeGoto(side));
+    // caret moves that do not change the text
+    ['keyup', 'mouseup', 'select', 'focus'].forEach(type =>
+      ta.addEventListener(type, () => updateLine(side)));
+  });
+  document.addEventListener('selectionchange', () => {
+    if (document.activeElement === leftEl) updateLine('left');
+    else if (document.activeElement === rightEl) updateLine('right');
+  });
+
+  function syncScroll(side) {
+    const ta = side === 'left' ? leftEl : rightEl;
+    hlEls[side].scrollTop = ta.scrollTop;
+    hlEls[side].scrollLeft = ta.scrollLeft;
+  }
+
+  // sugar-high is ESM-only and loads lazily; until it arrives the panes show plain text
+  let sugarHigh = null;
+  import('https://cdn.jsdelivr.net/npm/sugar-high@2.7.0/lib/index.js')
+    .then(m => {
+      sugarHigh = m.highlight;
+      paint('left');
+      paint('right');
+    })
+    .catch(() => {});
+
+  // User edits (Tab, Enter, repair) go through execCommand('insertText') so they
+  // land on the browser's undo stack (Ctrl+Z / Ctrl+Shift+Z). setRangeText and
+  // .value assignment skip that stack. The edit fires "input" as usual.
+  // Chrome's undo stack is shared by the whole page, so derived output for the
+  // other side must NOT go through here; it is written with .value (see convert).
+  function insertText(ta, start, end, text) {
+    if (document.activeElement !== ta) ta.focus();
+    ta.setSelectionRange(start, end);
+    let done = false;
+    try {
+      done = document.execCommand('insertText', false, text);
+    } catch {
+      done = false;
+    }
+    if (!done) {
+      // no execCommand support: the edit still happens, it just is not undoable
+      ta.setRangeText(text, start, end, 'end');
+      ta.dispatchEvent(new Event('input'));
+    }
+  }
+
+  // Conversions can be async (lazy-loaded modes), so each call gets a run id.
+  // Only the newest run may write its result, and only if the mode is unchanged.
+  let runSeq = 0;
+
+  // Convert from one side into the other. A failed conversion leaves the
+  // target untouched and reports the error in the footer.
+  function convert(from) {
+    const src = from === 'left' ? leftEl : rightEl;
+    const dst = from === 'left' ? rightEl : leftEl;
+    const to = from === 'left' ? 'right' : 'left';
+    const fn = from === 'left' ? mode.toRight : mode.toLeft;
+    const m = mode;
+    const run = ++runSeq;
+    const isCurrent = () => run === runSeq && m === mode;
+
+    if (src.value === '') {
+      dst.value = '';
+      paint(to);
+      setStatus('Ready');
+      return;
+    }
+    if (m.lazy && !esbuildP) setStatus('Loading esbuild-wasm from CDN…');
+    Promise.resolve()
+      .then(() => fn(src.value))
+      .then(out => {
+        if (!isCurrent()) return;
+        dst.value = out;
+        paint(to);
+        setStatus(`${m.names[from === 'left' ? 1 : 0]} updated`);
+      }, e => {
+        if (!isCurrent()) return;
+        setStatus(`Error: ${e.message}`, true);
+      });
+  }
+
+  // Only real user input fires "input", so programmatically updating the
+  // other textarea never triggers a feedback loop.
+  function onInput(from) {
+    paint(from);
+    clearTimeout(timers[from]);
+    timers[from] = setTimeout(() => convert(from), DEBOUNCE_MS);
+  }
+  leftEl.addEventListener('input', () => onInput('left'));
+  rightEl.addEventListener('input', () => onInput('right'));
+  leftEl.addEventListener('scroll', () => syncScroll('left'));
+  rightEl.addEventListener('scroll', () => syncScroll('right'));
+
+  // Tab is trapped in the textareas: it inserts spaces at the caret, or indents
+  // the selected lines. Shift+Tab unindents the selected (or current) lines.
+  const INDENT = '  ';
+  function indentLines(ta, outdent) {
+    const { value, selectionStart: s, selectionEnd: e } = ta;
+    // a selection ending right after a newline doesn't include the next line
+    const end = e > s && value[e - 1] === '\n' ? e - 1 : e;
+    const blockStart = s > 0 ? value.lastIndexOf('\n', s - 1) + 1 : 0;
+    const nl = value.indexOf('\n', end);
+    const blockEnd = nl === -1 ? value.length : nl;
+    const oldBlock = value.slice(blockStart, blockEnd);
+    const block = oldBlock
+      .split('\n')
+      .map(l => (outdent ? l.replace(/^(\t| {1,2})/, '') : INDENT + l))
+      .join('\n');
+    if (block !== oldBlock) insertText(ta, blockStart, blockEnd, block);
+    if (s !== e) {
+      // keep the affected lines selected so Tab / Shift+Tab can be repeated
+      ta.selectionStart = blockStart;
+      ta.selectionEnd = blockStart + block.length;
+    } else {
+      // collapsed caret on a line being unindented: move it with the text
+      const delta = block.length - oldBlock.length;
+      ta.selectionStart = ta.selectionEnd = Math.max(blockStart, s + delta);
+    }
+  }
+  function onTabKey(e) {
+    if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    const ta = e.currentTarget;
+    if (ta.selectionStart === ta.selectionEnd && !e.shiftKey) {
+      insertText(ta, ta.selectionStart, ta.selectionEnd, INDENT);
+    } else {
+      indentLines(ta, e.shiftKey);
+    }
+  }
+  leftEl.addEventListener('keydown', onTabKey);
+  rightEl.addEventListener('keydown', onTabKey);
+
+  // Enter starts the new line with the same leading whitespace as the caret's line
+  function onEnterKey(e) {
+    if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    e.preventDefault();
+    const ta = e.currentTarget;
+    const { value, selectionStart: s, selectionEnd: end } = ta;
+    const lineStart = s > 0 ? value.lastIndexOf('\n', s - 1) + 1 : 0;
+    const nl = value.indexOf('\n', lineStart);
+    const line = value.slice(lineStart, nl === -1 ? value.length : nl);
+    const indent = line.match(/^[ \t]*/)[0];
+    insertText(ta, s, end, '\n' + indent);
+  }
+  leftEl.addEventListener('keydown', onEnterKey);
+  rightEl.addEventListener('keydown', onEnterKey);
+
+  // Repair runs jsonrepair on the side's whole text as one undoable edit. Focus
+  // stays in that textarea so Ctrl+Z reverts the repair straight away. The edit
+  // fires "input", so the other side is re-converted as for typing.
+  async function repairSide(side) {
+    const idx = side === 'left' ? 0 : 1;
+    const ta = side === 'left' ? leftEl : rightEl;
+    const fn = mode.repair?.[idx];
+    if (!fn) return;
+    const m = mode;
+    const before = ta.value;
+    if (before.trim() === '') {
+      setStatus('Nothing to repair');
+      return;
+    }
+    if (!jsonrepairP) setStatus('Loading jsonrepair from CDN…');
+    let out;
+    try {
+      out = await fn(before);
+    } catch (e) {
+      setStatus(`Repair failed: ${e.message}`, true);
+      return;
+    }
+    // the user may have typed, or switched mode, while jsonrepair was loading
+    if (m !== mode || ta.value !== before) {
+      setStatus('Text changed during repair, click Repair again', true);
+      return;
+    }
+    if (out === before) {
+      setStatus(`${mode.names[idx]}: nothing to repair`);
+      return;
+    }
+    insertText(ta, 0, ta.value.length, out);
+    ta.focus();
+    setStatus(`${mode.names[idx]} repaired (Ctrl+Z to undo)`);
+  }
+  ['left', 'right'].forEach(side => {
+    repairBtns[side].addEventListener('click', () => repairSide(side));
+  });
+
+  jsEngineEl.addEventListener('change', () => {
+    if (modeKey === 'js' && leftEl.value !== '') convert('left');
+    else if (modeKey === 'js' && rightEl.value !== '') convert('right');
+  });
+
+  function applyMode() {
+    mode = MODES[modeKey];
+    $('leftName').textContent = mode.names[0];
+    $('rightName').textContent = mode.names[1];
+    repairBtns.left.hidden = !mode.repair?.[0];
+    repairBtns.right.hidden = !mode.repair?.[1];
+    jsEngineEl.hidden = modeKey !== 'js';
+    paint('left');
+    paint('right');
+    if (leftEl.value !== '') convert('left');
+    else if (rightEl.value !== '') convert('right');
+    else setStatus('Ready');
+  }
+  modeButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      modeKey = btn.dataset.mode;
+      modeButtons.forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      applyMode();
+    });
+  });
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // fallback for non-secure contexts
+      const tmp = document.createElement('textarea');
+      tmp.value = text;
+      document.body.appendChild(tmp);
+      tmp.select();
+      document.execCommand('copy');
+      tmp.remove();
+    }
+  }
+
+  document.querySelectorAll('[data-copy]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const ta = btn.dataset.copy === 'left' ? leftEl : rightEl;
+      await copyText(ta.value);
+      const old = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(() => (btn.textContent = old), 1200);
+    });
+  });
+
+  applyMode();
+</script>
+</body>
+</html>
