@@ -3,6 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- PWA：所有页面共用，见 AGENTS.md -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('sw.js') })</script>
 <title>表情包工具</title>
 <meta name="description" content="导入图片或新建空白画布，去背景、橡皮擦、画笔、描边、削边、裁剪、量化色板，下载或复制 PNG 表情包">
 <style>

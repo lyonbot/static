@@ -2,171 +2,386 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Static Index</title>
-<meta name="description" content="静态页面功能入口">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Static 工具箱</title>
+<meta name="description" content="随手用的小工具：字符串转换、Mermaid、Markdown、表情包等，可离线使用。">
+<meta name="theme-color" content="#f4f5f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14171d" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="工具箱">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<!-- PWA：所有页面共用，见 AGENTS.md -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('sw.js') })</script>
 <style>
   :root {
     --bg: #f4f5f8;
     --fg: #1d2330;
     --muted: #6b7280;
+    --faint: #9aa1ad;
     --card: #ffffff;
-    --card-hover: #f0f4ff;
-    --border: #d6dbe3;
+    --border: #e3e6ec;
+    --field: #ffffff;
     --accent: #3b6fd8;
-    --accent-soft: #e6eefc;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(30, 40, 70, 0.06);
+    --ring: rgba(59, 111, 216, 0.35);
+    --shadow: 0 1px 2px rgba(20, 30, 60, 0.04), 0 6px 20px rgba(20, 30, 60, 0.06);
+    --shadow-hover: 0 2px 4px rgba(20, 30, 60, 0.06), 0 14px 32px rgba(20, 30, 60, 0.1);
+    --icon-l: 94%;
+    --icon-fg-l: 42%;
+    --pad-x: max(16px, env(safe-area-inset-left));
+    color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
+    :root {
       --bg: #14171d;
       --fg: #e6e8ec;
       --muted: #8a93a3;
+      --faint: #5f6876;
       --card: #1c2129;
-      --card-hover: #232a36;
-      --border: #323a46;
+      --border: #2a313c;
+      --field: #1c2129;
       --accent: #7aa2f7;
-      --accent-soft: #1f2a40;
-      --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
+      --ring: rgba(122, 162, 247, 0.4);
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+      --shadow-hover: 0 10px 28px rgba(0, 0, 0, 0.4);
+      --icon-l: 22%;
+      --icon-fg-l: 74%;
+      color-scheme: dark;
     }
   }
-  :root[data-theme="dark"] {
-    --bg: #14171d;
-    --fg: #e6e8ec;
-    --muted: #8a93a3;
-    --card: #1c2129;
-    --card-hover: #232a36;
-    --border: #323a46;
-    --accent: #7aa2f7;
-    --accent-soft: #1f2a40;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
-  }
 
-  * { box-sizing: border-box; margin: 0; padding: 0; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
   body {
+    margin: 0;
     background: var(--bg);
     color: var(--fg);
-    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
     min-height: 100vh;
-    padding: 48px 16px 64px;
-    line-height: 1.5;
+    min-height: 100dvh;
+    -webkit-tap-highlight-color: transparent;
   }
-  .wrap { max-width: 960px; margin: 0 auto; }
+  .wrap {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: calc(env(safe-area-inset-top) + 28px) max(16px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 32px) var(--pad-x);
+  }
 
-  header { text-align: center; margin-bottom: 40px; }
-  header .logo {
-    width: 56px; height: 56px; margin: 0 auto 16px;
-    border-radius: 16px;
-    background: linear-gradient(135deg, #3b6fd8, #8b5cf6);
-    display: grid; place-items: center;
-    color: #fff; font-weight: 700; font-size: 24px;
-    box-shadow: var(--shadow);
+  /* 顶部 */
+  .hero { display: flex; align-items: center; gap: 14px; }
+  .hero svg { width: 52px; height: 52px; flex: none; border-radius: 14px; box-shadow: var(--shadow); }
+  .hero h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+  .hero p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+  .install {
+    margin-left: auto; flex: none;
+    border: 0; border-radius: 999px; padding: 8px 14px;
+    background: var(--accent); color: #fff; font: inherit; font-size: 14px; font-weight: 600;
+    cursor: pointer;
   }
-  header h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.01em; }
-  header p { color: var(--muted); margin-top: 6px; font-size: 15px; }
+  .install:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+  .ios-tip {
+    margin: 14px 0 0; padding: 10px 12px; border-radius: 12px;
+    background: var(--card); border: 1px dashed var(--border); color: var(--muted); font-size: 13px;
+  }
 
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 18px;
+  /* 搜索 */
+  .search-bar {
+    position: sticky; top: 0; z-index: 2;
+    margin: 20px calc(-1 * var(--pad-x)) 0; padding: 10px var(--pad-x);
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   }
+  .search { position: relative; }
+  .search svg { position: absolute; left: 14px; top: 50%; translate: 0 -50%; width: 18px; height: 18px; color: var(--faint); pointer-events: none; }
+  .search input {
+    width: 100%; height: 46px; padding: 0 44px 0 42px;
+    border: 1px solid var(--border); border-radius: 14px;
+    background: var(--field); color: var(--fg); font: inherit; font-size: 16px;
+    box-shadow: var(--shadow); outline: none; -webkit-appearance: none; appearance: none;
+  }
+  .search input::placeholder { color: var(--faint); }
+  .search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
+  .search input::-webkit-search-cancel-button { display: none; }
+  .search kbd {
+    position: absolute; right: 12px; top: 50%; translate: 0 -50%;
+    font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--faint);
+    border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px;
+  }
+  @media (hover: none) { .search kbd { display: none; } }
+
+  /* 最近使用 */
+  .recent { display: flex; gap: 8px; overflow-x: auto; margin: 14px 0 0; padding-bottom: 2px; scrollbar-width: none; }
+  .recent::-webkit-scrollbar { display: none; }
+  .recent-label { flex: none; align-self: center; color: var(--faint); font-size: 12px; margin-right: 2px; }
+  .chip {
+    flex: none; display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px 6px 8px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--border);
+    color: inherit; text-decoration: none; font-size: 13px; white-space: nowrap;
+  }
+  .chip .dot { width: 18px; height: 18px; border-radius: 6px; display: grid; place-items: center; background: hsl(var(--h) 80% var(--icon-l)); color: hsl(var(--h) 70% var(--icon-fg-l)); }
+  .chip .dot svg { width: 12px; height: 12px; }
+
+  /* 卡片 */
+  .grid { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 10px; grid-template-columns: 1fr; }
+  .grid > li { display: contents; }
   a.card {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 28px 24px;
-    min-height: 168px;
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 18px;
+    position: relative;
+    display: flex; align-items: center; gap: 14px;
+    padding: 16px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 18px;
     box-shadow: var(--shadow);
-    color: inherit;
-    text-decoration: none;
-    transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+    color: inherit; text-decoration: none;
+    transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
   }
-  a.card:hover, a.card:focus-visible {
-    transform: translateY(-3px);
-    background: var(--card-hover);
-    border-color: var(--accent);
-    outline: none;
-  }
-  a.card:active { transform: translateY(-1px); }
+  a.card:active { transform: scale(0.985); }
+  a.card:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
   .icon {
-    width: 48px; height: 48px;
-    border-radius: 12px;
-    background: var(--accent-soft);
-    color: var(--accent);
+    flex: none; width: 52px; height: 52px; border-radius: 15px;
     display: grid; place-items: center;
+    background: hsl(var(--h) 80% var(--icon-l));
+    color: hsl(var(--h) 70% var(--icon-fg-l));
     font-size: 22px; font-weight: 700;
   }
-  .card-title { font-size: 19px; font-weight: 650; }
-  .card-desc { color: var(--muted); font-size: 14px; }
-  .card-tag {
-    margin-top: auto;
-    align-self: flex-start;
-    font-size: 12px;
-    color: var(--accent);
-    background: var(--accent-soft);
-    padding: 2px 10px;
-    border-radius: 999px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  .icon svg { width: 26px; height: 26px; }
+  .text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .title { font-size: 17px; font-weight: 650; }
+  .desc { color: var(--muted); font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .chev { flex: none; margin-left: auto; width: 18px; height: 18px; color: var(--faint); }
+
+  @media (min-width: 640px) {
+    .wrap { padding-top: calc(env(safe-area-inset-top) + 48px); }
+    .hero svg { width: 60px; height: 60px; border-radius: 16px; }
+    .hero h1 { font-size: 28px; }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+    a.card { flex-direction: column; align-items: flex-start; gap: 14px; padding: 22px; min-height: 190px; }
+    .desc { -webkit-line-clamp: 3; }
+    .chev { position: absolute; top: 22px; right: 20px; }
+    @media (hover: hover) {
+      a.card:hover { transform: translateY(-3px); box-shadow: var(--shadow-hover); border-color: hsl(var(--h) 60% 60% / 0.6); }
+      a.card:hover .chev { color: hsl(var(--h) 60% 55%); }
+    }
   }
 
-  footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 48px; }
+  .empty { display: none; text-align: center; color: var(--muted); padding: 48px 0; }
+  .empty.show { display: block; }
 
-  @media (max-width: 480px) {
-    body { padding: 32px 16px 48px; }
-    header h1 { font-size: 24px; }
-    .grid { grid-template-columns: 1fr; }
+  footer {
+    display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 14px;
+    margin-top: 36px; color: var(--faint); font-size: 12.5px;
   }
+  footer .state::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); margin-right: 6px; vertical-align: 1px; }
+  footer .state.ok::before { background: #22a06b; }
+  footer .state.off::before { background: #e5a000; }
+  footer button { border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; padding: 0; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 20px); translate: -50% 0;
+    display: none; align-items: center; gap: 12px;
+    padding: 10px 10px 10px 16px; border-radius: 14px;
+    background: var(--fg); color: var(--bg); box-shadow: 0 10px 30px rgba(0,0,0,.25); font-size: 14px; z-index: 5;
+  }
+  .toast.show { display: flex; }
+  .toast button { border: 0; border-radius: 10px; padding: 6px 12px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header>
-    <div class="logo">E</div>
-    <h1>功能入口</h1>
-    <p>选择一个工具开始</p>
+  <header class="hero">
+    <svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b6fd8"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect width="100" height="100" rx="22" fill="url(#lg)"/><g fill="#fff"><rect x="23.55" y="23.55" width="23" height="23" rx="6.3"/><rect x="23.55" y="53.45" width="23" height="23" rx="6.3"/><rect x="53.45" y="53.45" width="23" height="23" rx="6.3"/></g><circle cx="64.95" cy="35.05" r="11.5" fill="#ffd166"/></svg>
+    <div>
+      <h1>工具箱</h1>
+      <p>随手用的小工具，打开即用</p>
+    </div>
+    <button class="install" id="install" hidden>安装</button>
   </header>
+  <p class="ios-tip" id="ios-tip" hidden>想放到主屏幕：在 Safari 里点「分享」→「添加到主屏幕」，之后可以像 App 一样打开，没网也能用。</p>
 
-  <main class="grid">
-    <a class="card" href="string-convert.html">
-      <div class="icon">⇄</div>
-      <div class="card-title">String Convert</div>
-      <div class="card-desc">字符串格式互转：base64、json-string、jsonl-json 等；JS 压缩 / 格式化（按需加载 esbuild-wasm）。</div>
-      <span class="card-tag">string-convert.html</span>
-    </a>
+  <div class="search-bar">
+    <label class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="搜索工具" autocomplete="off" enterkeyhint="go" aria-label="搜索工具">
+      <kbd>/</kbd>
+    </label>
+    <nav class="recent" id="recent" hidden aria-label="最近使用"></nav>
+  </div>
 
-    <a class="card" href="mermaid.html">
-      <div class="icon">◇</div>
-      <div class="card-title">Mermaid Playground</div>
-      <div class="card-desc">在线编写并预览 Mermaid 图表。</div>
-      <span class="card-tag">mermaid.html</span>
-    </a>
+  <!--
+    新增工具：复制一个 <li>，改 href、--h（图标色相 0~360）、data-keywords（搜索用的额外关键词）、图标、标题和描述。
+    图标可以是一个字符，也可以是 24×24 的线条 SVG。
+  -->
+  <ul class="grid" id="tools">
+    <li><a class="card" href="string-convert.html" style="--h: 215" data-keywords="base64 json jsonl yaml url escape 转义 压缩 格式化 minify format esbuild babel">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15l-4-4"/><path d="M20 16H5l4 4"/></svg></span>
+      <span class="text"><span class="title">String Convert</span><span class="desc">字符串格式互转：base64、json-string、jsonl-json 等；JS 压缩 / 格式化（按需加载 esbuild-wasm）。</span></span>
+      <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+    </a></li>
 
-    <a class="card" href="markdown-editor.html">
-      <div class="icon">M↓</div>
-      <div class="card-title">Markdown 编辑器</div>
-      <div class="card-desc">左侧源码、右侧实时预览，支持 Mermaid 图表；⌘S 保存到本地，文档列表可加载和删除。</div>
-      <span class="card-tag">markdown-editor.html</span>
-    </a>
+    <li><a class="card" href="mermaid.html" style="--h: 265" data-keywords="diagram flowchart sequence 流程图 时序图 图表 画图">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="15" width="8" height="6" rx="1.5"/><path d="M7 9v4h10v2"/></svg></span>
+      <span class="text"><span class="title">Mermaid Playground</span><span class="desc">在线编写并预览 Mermaid 图表。</span></span>
+      <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+    </a></li>
 
-    <a class="card" href="webrtc-demo-camera.html">
-      <div class="icon">◉</div>
-      <div class="card-title">摄像头 Demo</div>
-      <div class="card-desc">WebRTC 摄像头授权与切换，支持多摄像头选择。</div>
-      <span class="card-tag">webrtc-demo-camera.html</span>
-    </a>
+    <li><a class="card" href="markdown-editor.html" style="--h: 160" data-keywords="md markdown 文档 笔记 编辑器 预览 note">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 15V9l3 3 3-3v6"/><path d="M17 9v6"/><path d="m15 13 2 2 2-2"/></svg></span>
+      <span class="text"><span class="title">Markdown 编辑器</span><span class="desc">左侧源码、右侧实时预览，支持 Mermaid 图表；⌘S 保存到本地，文档列表可加载和删除。</span></span>
+      <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+    </a></li>
 
-    <a class="card" href="sticker-maker.html">
-      <div class="icon">☺</div>
-      <div class="card-title">表情包工具</div>
-      <div class="card-desc">手机优先的表情包编辑器：导入图片或新建空白画布，去背景、橡皮擦、画笔、描边、削边、裁剪、量化色板，下载或复制 PNG。</div>
-      <span class="card-tag">sticker-maker.html</span>
-    </a>
-  </main>
+    <li><a class="card" href="sticker-maker.html" style="--h: 35" data-keywords="sticker emoji 表情 抠图 去背景 png 图片 描边 画笔">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8"/><path d="M9 9.5h.01M15 9.5h.01" stroke-width="2.6"/></svg></span>
+      <span class="text"><span class="title">表情包工具</span><span class="desc">手机优先的表情包编辑器：导入图片或新建空白画布，去背景、橡皮擦、画笔、描边、削边、裁剪、量化色板，下载或复制 PNG。</span></span>
+      <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+    </a></li>
 
-  <footer>静态页面 · /static</footer>
+    <li><a class="card" href="webrtc-demo-camera.html" style="--h: 350" data-keywords="webrtc camera 摄像头 相机 视频 video">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="13" height="12" rx="2.5"/><path d="m15 10.5 6-3.5v10l-6-3.5"/></svg></span>
+      <span class="text"><span class="title">摄像头 Demo</span><span class="desc">WebRTC 摄像头授权与切换，支持多摄像头选择。</span></span>
+      <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+    </a></li>
+  </ul>
+  <p class="empty" id="empty">没有找到匹配的工具</p>
+
+  <footer>
+    <span class="state" id="state">网页模式</span>
+    <span>lyonbot/static</span>
+    <button id="check" hidden>检查更新</button>
+  </footer>
 </div>
+
+<div class="toast" id="toast" role="status"><span>有新版本了</span><button id="reload">刷新</button></div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id) };
+  var cards = Array.prototype.slice.call(document.querySelectorAll('a.card'));
+  var q = $('q'), empty = $('empty');
+
+  /* 搜索：标题、描述、关键词、文件名 */
+  function norm(s) { return (s || '').toLowerCase() }
+  cards.forEach(function (a) {
+    a._hay = norm([a.textContent, a.dataset.keywords, a.getAttribute('href')].join(' '));
+  });
+  function filter() {
+    var words = norm(q.value).split(/\s+/).filter(Boolean);
+    var shown = 0;
+    cards.forEach(function (a) {
+      var ok = words.every(function (w) { return a._hay.indexOf(w) >= 0 });
+      a.parentNode.hidden = !ok;
+      if (ok) shown++;
+    });
+    empty.classList.toggle('show', shown === 0);
+    $('recent').style.display = words.length ? 'none' : '';
+  }
+  q.addEventListener('input', filter);
+  q.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { q.value = ''; filter(); q.blur() }
+    if (e.key === 'Enter') {
+      var first = cards.filter(function (a) { return !a.parentNode.hidden })[0];
+      if (first) first.click();
+    }
+  });
+  addEventListener('keydown', function (e) {
+    if (e.key === '/' && document.activeElement !== q && !e.metaKey && !e.ctrlKey) { e.preventDefault(); q.focus() }
+  });
+
+  /* 最近使用 */
+  var KEY = 'static-index:recent';
+  function readRecent() { try { return JSON.parse(localStorage.getItem(KEY)) || [] } catch (e) { return [] } }
+  function renderRecent() {
+    var nav = $('recent');
+    var list = readRecent().map(function (href) {
+      return cards.filter(function (a) { return a.getAttribute('href') === href })[0];
+    }).filter(Boolean).slice(0, 4);
+    nav.innerHTML = '';
+    if (!list.length) { nav.hidden = true; return }
+    var label = document.createElement('span');
+    label.className = 'recent-label';
+    label.textContent = '最近';
+    nav.appendChild(label);
+    list.forEach(function (a) {
+      var c = document.createElement('a');
+      c.className = 'chip';
+      c.href = a.getAttribute('href');
+      c.style.setProperty('--h', a.style.getPropertyValue('--h'));
+      var dot = document.createElement('span');
+      dot.className = 'dot';
+      dot.innerHTML = a.querySelector('.icon').innerHTML;
+      c.appendChild(dot);
+      c.appendChild(document.createTextNode(a.querySelector('.title').textContent));
+      nav.appendChild(c);
+    });
+    nav.hidden = false;
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a.card, a.chip');
+    if (!a) return;
+    var href = a.getAttribute('href');
+    var list = readRecent().filter(function (h) { return h !== href });
+    list.unshift(href);
+    try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 8))) } catch (err) {}
+  });
+  renderRecent();
+  addEventListener('pageshow', renderRecent);
+
+  /* 安装 */
+  var standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  var deferred = null;
+  addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferred = e;
+    $('install').hidden = false;
+  });
+  $('install').addEventListener('click', function () {
+    if (!deferred) return;
+    deferred.prompt();
+    deferred.userChoice.finally(function () { deferred = null; $('install').hidden = true });
+  });
+  addEventListener('appinstalled', function () { $('install').hidden = true });
+  var ua = navigator.userAgent;
+  var isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isIOS && !standalone && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua)) $('ios-tip').hidden = false;
+
+  /* 离线状态与更新 */
+  var state = $('state');
+  function setState() {
+    var sw = navigator.serviceWorker;
+    if (!navigator.onLine) { state.textContent = '离线中，用的是缓存'; state.className = 'state off'; return }
+    if (sw && sw.controller) { state.textContent = '已可离线使用'; state.className = 'state ok'; return }
+    if (sw) { state.textContent = '正在准备离线缓存…'; state.className = 'state'; return }
+    state.textContent = '网页模式'; state.className = 'state';
+  }
+  addEventListener('online', setState);
+  addEventListener('offline', setState);
+  setState();
+
+  function showToast() { $('toast').classList.add('show') }
+  $('reload').addEventListener('click', function () { location.reload() });
+
+  if ('serviceWorker' in navigator) {
+    var sw = navigator.serviceWorker;
+    sw.addEventListener('controllerchange', setState);
+    sw.addEventListener('message', function (e) {
+      if (e.data && e.data.type === 'page-updated') showToast();
+    });
+    sw.ready.then(function (reg) {
+      setState();
+      var btn = $('check');
+      btn.hidden = false;
+      btn.addEventListener('click', function () {
+        btn.textContent = '检查中…';
+        // 页面本身是网络优先，更新完 service worker 再刷新一次就是最新内容
+        reg.update().catch(function () {}).then(function () { location.reload() });
+      });
+    });
+  }
+})();
+</script>
 </body>
 </html>
