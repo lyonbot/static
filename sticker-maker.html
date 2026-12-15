@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>表情包工具</title>
-<meta name="description" content="导入图片、去背景、橡皮擦、画笔、描边、削边、裁剪、量化色板，导出 PNG 表情包">
+<meta name="description" content="导入图片或新建空白画布，去背景、橡皮擦、画笔、描边、削边、裁剪、量化色板，下载或复制 PNG 表情包">
 <style>
   :root {
     --bg: #f4f5f8;
@@ -151,7 +151,12 @@
     background-size: 16px 16px;
     border-radius: 8px;
   }
-  #enterBtn { min-height: 48px; font-size: 16px; }
+  #enterBtn, #blankBtn { min-height: 48px; font-size: 16px; }
+  .divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; margin-top: 8px; }
+  .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips button { min-height: 36px; padding: 4px 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .panel .lbl { min-width: 2.5em; }
 
   /* ---------- 编辑页：顶栏 ---------- */
   .bar {
@@ -167,9 +172,20 @@
   .icon-btn { min-width: 42px; min-height: 42px; padding: 0; border-color: transparent; background: transparent; }
   .icon-btn:not(:disabled):active { background: var(--accent-soft); }
   .bar .sep { width: 1px; height: 24px; background: var(--border); margin: 0 2px; }
-  #sizeInfo { font-variant-numeric: tabular-nums; margin-right: 4px; }
-  #exportBtn { min-height: 38px; padding: 6px 12px; }
-  #exportBtn svg.i { width: 18px; height: 18px; }
+  #copyBtn, #downloadBtn { min-height: 38px; padding: 6px 11px; gap: 3px; }
+  #copyBtn svg.i, #downloadBtn svg.i { width: 18px; height: 18px; }
+  #sizeInfo {
+    position: absolute;
+    right: 56px;
+    bottom: 16px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(20, 23, 29, 0.55);
+    color: #fff;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
 
   /* ---------- 编辑页：画布 ---------- */
   #stage {
@@ -360,6 +376,7 @@
     <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
     <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></symbol>
     <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4"/><path d="M15 4h4a1 1 0 0 1 1 1v4"/><path d="M20 15v4a1 1 0 0 1-1 1h-4"/><path d="M9 20H5a1 1 0 0 1-1-1v-4"/></symbol>
     <symbol id="i-wand" viewBox="0 0 24 24"><path d="M4 20 15 9"/><path d="m13 7 4 4"/><path d="M17 2.5v3M15.5 4h3"/><path d="M20.5 8v2.5M19.25 9.25h2.5"/><path d="M10 3v2M9 4h2"/></symbol>
     <symbol id="i-eraser" viewBox="0 0 24 24"><path d="m7 21-4.3-4.3a2.4 2.4 0 0 1 0-3.4l9.6-9.6a2.4 2.4 0 0 1 3.4 0l5.6 5.6a2.4 2.4 0 0 1 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></symbol>
@@ -403,6 +420,33 @@
     </div>
 
     <button id="enterBtn" class="primary" disabled>进入编辑器</button>
+
+    <div class="divider">或者新建空白画布</div>
+    <div class="panel">
+      <div class="chips" id="sizePresets">
+        <button class="on" data-size="512x512">512 × 512</button>
+        <button data-size="1024x1024">1024 × 1024</button>
+        <button data-size="1024x768">1024 × 768</button>
+        <button data-size="768x1024">768 × 1024</button>
+        <button data-size="240x240">240 × 240</button>
+        <button data-size="custom">自定义</button>
+      </div>
+      <div class="row" id="customSizeRow" hidden>
+        <span class="lbl">宽</span>
+        <input type="number" id="blankW" value="800" min="1" max="8192" step="1">
+        <span class="lbl">高</span>
+        <input type="number" id="blankH" value="600" min="1" max="8192" step="1">
+      </div>
+      <div class="row">
+        <span class="lbl">背景</span>
+        <div class="seg" id="blankBg">
+          <button class="on" data-bg="#ffffff">白底</button>
+          <button data-bg="#000000">黑底</button>
+          <button data-bg="transparent">透明</button>
+        </div>
+      </div>
+      <button id="blankBtn">新建画布</button>
+    </div>
   </div>
 </section>
 
@@ -414,14 +458,15 @@
     <button id="undoBtn" class="icon-btn" title="撤销（Ctrl+Z）" aria-label="撤销" disabled><svg class="i"><use href="#i-undo"/></svg></button>
     <button id="redoBtn" class="icon-btn" title="重做（Ctrl+Shift+Z）" aria-label="重做" disabled><svg class="i"><use href="#i-redo"/></svg></button>
     <span class="grow"></span>
-    <span id="sizeInfo" class="muted"></span>
-    <button id="exportBtn" class="primary"><svg class="i"><use href="#i-download"/></svg>导出</button>
+    <button id="copyBtn" title="复制 PNG 到剪贴板"><svg class="i"><use href="#i-copy"/></svg>复制</button>
+    <button id="downloadBtn" class="primary" title="下载 PNG"><svg class="i"><use href="#i-download"/></svg>下载</button>
   </div>
 
   <div id="stage">
     <canvas id="view"></canvas>
     <div id="brushPreview"></div>
     <div id="toast"></div>
+    <div id="sizeInfo"></div>
     <div id="badge" hidden>预览中 · 点「应用」生效</div>
     <button id="fitBtn" title="适应屏幕" aria-label="适应屏幕"><svg class="i"><use href="#i-fit"/></svg></button>
   </div>
@@ -587,7 +632,8 @@
   const backBtn = $('backBtn');
   const undoBtn = $('undoBtn');
   const redoBtn = $('redoBtn');
-  const exportBtn = $('exportBtn');
+  const copyBtn = $('copyBtn');
+  const downloadBtn = $('downloadBtn');
   const sizeInfo = $('sizeInfo');
   const simRange = $('sim');
   const eraserRange = $('eraserSize');
@@ -741,23 +787,64 @@
   resizeOn.addEventListener('change', updateResultInfo);
   resizeSize.addEventListener('input', updateResultInfo);
 
-  enterBtn.addEventListener('click', () => {
-    const { w, h } = targetSize();
+  function enterEditor(w, h, draw, startTool) {
     work.width = w;
     work.height = h;
     wctx.imageSmoothingEnabled = true;
     wctx.imageSmoothingQuality = 'high';
     wctx.clearRect(0, 0, w, h);
-    wctx.drawImage(origImg, 0, 0, w, h);
+    draw();
     history = [];
     redoStack = [];
     updateUndo();
     showView('editor');
     resizeView();
     fitView();
-    setTool('fill', true);
+    tool = '';
+    setTool(startTool, true);
     updateSizeInfo();
     render();
+  }
+
+  enterBtn.addEventListener('click', () => {
+    const { w, h } = targetSize();
+    enterEditor(w, h, () => wctx.drawImage(origImg, 0, 0, w, h), 'fill');
+  });
+
+  // ---------- 新建空白画布 ----------
+  let blankSize = '512x512';
+  let blankBg = '#ffffff';
+  $('sizePresets').addEventListener('click', e => {
+    const b = e.target.closest('[data-size]');
+    if (!b) return;
+    blankSize = b.dataset.size;
+    $('sizePresets').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    $('customSizeRow').hidden = blankSize !== 'custom';
+  });
+  $('blankBg').addEventListener('click', e => {
+    const b = e.target.closest('[data-bg]');
+    if (!b) return;
+    blankBg = b.dataset.bg;
+    $('blankBg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  });
+  $('blankBtn').addEventListener('click', () => {
+    let w, h;
+    if (blankSize === 'custom') {
+      w = Math.round(+$('blankW').value);
+      h = Math.round(+$('blankH').value);
+      if (!(w >= 1 && h >= 1 && w <= 8192 && h <= 8192)) {
+        alert('宽和高需要在 1 到 8192 之间');
+        return;
+      }
+    } else {
+      [w, h] = blankSize.split('x').map(Number);
+    }
+    enterEditor(w, h, () => {
+      if (blankBg !== 'transparent') {
+        wctx.fillStyle = blankBg;
+        wctx.fillRect(0, 0, w, h);
+      }
+    }, 'brush');
   });
 
   backBtn.addEventListener('click', () => {
@@ -1846,15 +1933,16 @@
     btn.addEventListener('click', () => setTool(btn.dataset.tool));
   });
 
-  // ---------- 导出 ----------
-  exportBtn.addEventListener('click', () => {
-    if (pending) {
-      if (confirm(`${TOOL_NAMES[tool]}预览还没应用。\n\n点「确定」先应用再导出；点「取消」回去继续调整。`)) {
-        applyPending();
-      } else {
-        return;
-      }
-    }
+  // ---------- 下载 / 复制 ----------
+  // 有未应用的预览时先询问：确定 = 应用后继续，取消 = 回去继续调整
+  function ensureApplied(action) {
+    if (!pending) return true;
+    if (!confirm(`${TOOL_NAMES[tool]}预览还没应用。\n\n点「确定」先应用再${action}；点「取消」回去继续调整。`)) return false;
+    applyPending();
+    return true;
+  }
+  downloadBtn.addEventListener('click', () => {
+    if (!ensureApplied('下载')) return;
     work.toBlob(blob => {
       if (!blob) { alert('导出失败'); return; }
       const url = URL.createObjectURL(blob);
@@ -1866,6 +1954,21 @@
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
     }, 'image/png');
+  });
+  copyBtn.addEventListener('click', () => {
+    if (!ensureApplied('复制')) return;
+    if (!navigator.clipboard || !navigator.clipboard.write || typeof ClipboardItem === 'undefined') {
+      toast('当前浏览器不支持复制图片，请用「下载」');
+      return;
+    }
+    // 直接把 Promise 交给 ClipboardItem，Safari 要求在点击当下调用 clipboard.write
+    const blob = new Promise((resolve, reject) => {
+      work.toBlob(b => (b ? resolve(b) : reject(new Error('生成 PNG 失败'))), 'image/png');
+    });
+    navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(
+      () => toast('已复制 PNG，可以直接粘贴到聊天里'),
+      err => toast('复制失败：' + (err && err.message ? err.message : err) + '，请用「下载」', 3500),
+    );
   });
 
   updateResultInfo();
