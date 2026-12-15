@@ -316,7 +316,8 @@
     position: relative;
     display: inline-block;
   }
-  .sw.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); }
+  /* 选中态只加外圈，填充仍是色块本身的颜色（覆盖通用的 button.on 底色） */
+  .sw.on { background: var(--c); border-color: rgba(128, 128, 128, 0.45); color: inherit; box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); }
   .sw.custom {
     background: conic-gradient(#f44, #fd3, #4d4, #3cf, #44f, #f4f, #f44);
     overflow: hidden;
