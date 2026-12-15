@@ -2,9 +2,9 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>表情包工具</title>
-<meta name="description" content="导入图片、缩放、连通/相似色去背景、描白边或黑边，导出 PNG 表情包">
+<meta name="description" content="导入图片、去背景、橡皮擦、画笔、描边、削边、裁剪、量化色板，导出 PNG 表情包">
 <style>
   :root {
     --bg: #f4f5f8;
@@ -54,7 +54,10 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
+  svg.i { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
   button, .file-btn {
     font: inherit;
@@ -71,8 +74,10 @@
     gap: 4px;
     white-space: nowrap;
     user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
   }
-  button:disabled { opacity: 0.45; cursor: default; }
+  button:disabled { opacity: 0.4; cursor: default; }
   button.primary, .file-btn.primary {
     background: var(--accent);
     border-color: transparent;
@@ -80,7 +85,7 @@
     font-weight: 600;
   }
   button.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
-  input[type="range"] { accent-color: var(--accent); flex: 1; min-width: 100px; }
+  input[type="range"] { accent-color: var(--accent); flex: 1; min-width: 80px; height: 28px; margin: 0; }
   input[type="number"] {
     font: inherit;
     width: 88px;
@@ -148,27 +153,25 @@
   }
   #enterBtn { min-height: 48px; font-size: 16px; }
 
-  /* ---------- 编辑页 ---------- */
+  /* ---------- 编辑页：顶栏 ---------- */
   .bar {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
+    gap: 6px;
+    padding: 6px 8px;
+    padding-top: calc(6px + env(safe-area-inset-top));
     border-bottom: 1px solid var(--border);
     background: var(--card);
-    flex-wrap: wrap;
   }
   .bar .grow { flex: 1; }
-  .tools {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--border);
-    background: var(--card);
-  }
-  .tools label { white-space: nowrap; color: var(--muted); font-size: 14px; }
-  .tools b, .bottom b { color: var(--fg); font-variant-numeric: tabular-nums; min-width: 2.5em; display: inline-block; }
+  .icon-btn { min-width: 42px; min-height: 42px; padding: 0; border-color: transparent; background: transparent; }
+  .icon-btn:not(:disabled):active { background: var(--accent-soft); }
+  .bar .sep { width: 1px; height: 24px; background: var(--border); margin: 0 2px; }
+  #sizeInfo { font-variant-numeric: tabular-nums; margin-right: 4px; }
+  #exportBtn { min-height: 38px; padding: 6px 12px; }
+  #exportBtn svg.i { width: 18px; height: 18px; }
+
+  /* ---------- 编辑页：画布 ---------- */
   #stage {
     position: relative;
     flex: 1;
@@ -188,32 +191,49 @@
     touch-action: none;
     cursor: crosshair;
   }
-  .bottom {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--border);
-    background: var(--card);
+  #view.grab { cursor: grab; }
+  #toast {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translate(-50%, -6px);
+    max-width: calc(100% - 24px);
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(20, 23, 29, 0.84);
+    color: #fff;
+    font-size: 13px;
+    text-align: center;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s, transform 0.2s;
   }
-  .bottom .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .seg { display: inline-flex; }
-  .seg button { border-radius: 0; }
-  .seg button:first-child { border-radius: 10px 0 0 10px; }
-  .seg button:last-child { border-radius: 0 10px 10px 0; margin-left: -1px; }
-  .bottom .row label { color: var(--muted); font-size: 14px; white-space: nowrap; }
-  .bottom .row input[type="range"] { min-width: 120px; flex: 1; }
-  .hint { color: var(--muted); font-size: 13px; }
-  .tabs { display: flex; }
-  .tabs button { flex: 1; border-radius: 0; }
-  .tabs button:first-child { border-radius: 10px 0 0 10px; }
-  .tabs button:last-child { border-radius: 0 10px 10px 0; margin-left: -1px; }
-  .pane { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .pane .lbl { color: var(--muted); font-size: 14px; white-space: nowrap; }
-  .pane .crop-in { width: 72px; }
-  .pane input[type="range"] { min-width: 120px; flex: 1; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #badge {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 12px;
+    pointer-events: none;
+  }
+  #fitBtn {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    min-width: 38px;
+    min-height: 38px;
+    padding: 0;
+    border-radius: 999px;
+    background: var(--card);
+    opacity: 0.92;
+  }
+  #fitBtn svg.i { width: 18px; height: 18px; }
 
-  /* 橡皮擦笔触示意圈：调整滑块后短暂显示在画布中央 */
+  /* 笔触示意圈：调整大小时短暂显示在画布中央 */
   #brushPreview {
     position: absolute;
     left: 50%;
@@ -229,13 +249,128 @@
   }
   #brushPreview.show { opacity: 1; }
 
-  @media (max-width: 480px) {
-    .tools label, .bottom .row label { font-size: 13px; }
-    .bar button, .bottom button { padding: 6px 10px; }
+  /* ---------- 编辑页：底部（参数面板 + 工具栏） ---------- */
+  .dock {
+    background: var(--card);
+    border-top: 1px solid var(--border);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .opts {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 10px 14px 4px;
+  }
+  .pane { display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; align-items: center; gap: 10px; min-height: 34px; }
+  .row.wrap { flex-wrap: wrap; }
+  .row .grow { flex: 1; }
+  .lbl { color: var(--muted); font-size: 14px; white-space: nowrap; }
+  .val { font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; font-weight: 600; font-size: 14px; }
+  .seg { display: inline-flex; }
+  .seg button { border-radius: 0; min-height: 34px; padding: 4px 12px; font-size: 14px; }
+  .seg button:first-child { border-radius: 10px 0 0 10px; }
+  .seg button:last-child { border-radius: 0 10px 10px 0; }
+  .seg button + button { margin-left: -1px; }
+  .seg button.on { position: relative; }
+  .actions { justify-content: flex-end; }
+  .actions .info { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .actions button { min-height: 36px; padding: 4px 14px; font-size: 14px; }
+  .chk { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+  .chk input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+
+  /* 色块 */
+  .swatches {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 3px 2px;
+    margin: -3px -2px;
+    scrollbar-width: none;
+  }
+  .swatches::-webkit-scrollbar { display: none; }
+  .sw {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    min-height: 0;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid rgba(128, 128, 128, 0.45);
+    background: var(--c);
+    position: relative;
+    display: inline-block;
+  }
+  .sw.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); }
+  .sw.custom {
+    background: conic-gradient(#f44, #fd3, #4d4, #3cf, #44f, #f4f, #f44);
+    overflow: hidden;
+  }
+  .sw.custom::after {
+    content: "";
+    position: absolute;
+    inset: 7px;
+    border-radius: 50%;
+    background: var(--c, transparent);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+  }
+  .sw.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+  .sw-btn { flex: none; width: 34px; height: 30px; min-height: 0; padding: 0; border-radius: 10px; }
+  .sw-btn svg.i { width: 18px; height: 18px; }
+  .sw-sep { flex: none; width: 1px; background: var(--border); margin: 3px 2px; }
+  .palette-strip { display: flex; flex-wrap: wrap; gap: 3px; min-height: 16px; }
+  .palette-strip i { width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgba(0, 0, 0, 0.15); }
+
+  /* 工具栏 */
+  .toolbar {
+    display: flex;
+    gap: 2px;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 4px 6px 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .toolbar::-webkit-scrollbar { display: none; }
+  .toolbar button {
+    flex: 1 0 48px;
+    flex-direction: column;
+    gap: 1px;
+    min-height: 54px;
+    padding: 5px 2px 4px;
+    border: none;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.2;
+  }
+  .toolbar button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .toolbar .tsep { flex: 0 0 1px; background: var(--border); margin: 12px 3px; }
+
+  @media (min-width: 760px) {
+    .toolbar button { font-size: 13px; }
   }
 </style>
 </head>
 <body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4"/><path d="M15 4h4a1 1 0 0 1 1 1v4"/><path d="M20 15v4a1 1 0 0 1-1 1h-4"/><path d="M9 20H5a1 1 0 0 1-1-1v-4"/></symbol>
+    <symbol id="i-wand" viewBox="0 0 24 24"><path d="M4 20 15 9"/><path d="m13 7 4 4"/><path d="M17 2.5v3M15.5 4h3"/><path d="M20.5 8v2.5M19.25 9.25h2.5"/><path d="M10 3v2M9 4h2"/></symbol>
+    <symbol id="i-eraser" viewBox="0 0 24 24"><path d="m7 21-4.3-4.3a2.4 2.4 0 0 1 0-3.4l9.6-9.6a2.4 2.4 0 0 1 3.4 0l5.6 5.6a2.4 2.4 0 0 1 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></symbol>
+    <symbol id="i-brush" viewBox="0 0 24 24"><path d="m14.6 4.6 4.8 4.8"/><path d="M20.7 3.3a2.4 2.4 0 0 0-3.4 0L9 11.6l3.4 3.4 8.3-8.3a2.4 2.4 0 0 0 0-3.4Z"/><path d="M9 11.6c-2.2 0-4 1.8-4 4 0 1.9-1 3-2.5 3.4 1 1.3 2.8 2 4.5 2 2.8 0 5.4-2.2 5.4-6"/></symbol>
+    <symbol id="i-outline" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="9" stroke-dasharray="2.6 2.6"/></symbol>
+    <symbol id="i-erode" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M4 4l3.5 3.5M20 4l-3.5 3.5M4 20l3.5-3.5M20 20l-3.5-3.5"/><path d="M7.5 4.5v3h-3M16.5 4.5v3h3M7.5 19.5v-3h-3M16.5 19.5v-3h3"/></symbol>
+    <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></symbol>
+    <symbol id="i-pipette" viewBox="0 0 24 24"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></symbol>
+  </defs>
+</svg>
 
 <!-- 导入页 -->
 <section id="importView" class="view active">
@@ -274,65 +409,143 @@
 <!-- 编辑页 -->
 <section id="editorView" class="view">
   <div class="bar">
-    <button id="backBtn">← 换图</button>
-    <button id="undoBtn" disabled>撤销</button>
+    <button id="backBtn" class="icon-btn" title="换图" aria-label="换图"><svg class="i"><use href="#i-back"/></svg></button>
+    <span class="sep"></span>
+    <button id="undoBtn" class="icon-btn" title="撤销（Ctrl+Z）" aria-label="撤销" disabled><svg class="i"><use href="#i-undo"/></svg></button>
+    <button id="redoBtn" class="icon-btn" title="重做（Ctrl+Shift+Z）" aria-label="重做" disabled><svg class="i"><use href="#i-redo"/></svg></button>
     <span class="grow"></span>
-    <button id="exportBtn" class="primary">导出 PNG</button>
-  </div>
-
-  <div class="tools">
-    <label for="sim">相似度</label>
-    <input type="range" id="sim" min="0" max="100" value="30">
-    <b id="simVal">30</b>
+    <span id="sizeInfo" class="muted"></span>
+    <button id="exportBtn" class="primary"><svg class="i"><use href="#i-download"/></svg>导出</button>
   </div>
 
   <div id="stage">
     <canvas id="view"></canvas>
     <div id="brushPreview"></div>
+    <div id="toast"></div>
+    <div id="badge" hidden>预览中 · 点「应用」生效</div>
+    <button id="fitBtn" title="适应屏幕" aria-label="适应屏幕"><svg class="i"><use href="#i-fit"/></svg></button>
   </div>
 
-  <div class="bottom">
-    <div class="tabs">
-      <button class="on" data-tab="outline">描边</button>
-      <button data-tab="erode">削边</button>
-      <button data-tab="crop">裁剪</button>
-      <button data-tab="eraser">橡皮擦</button>
-    </div>
-
-    <div class="pane" id="paneOutline">
-      <div class="seg">
-        <button class="on" data-color="white">白边</button>
-        <button data-color="black">黑边</button>
+  <div class="dock">
+    <div class="opts">
+      <!-- 消除 -->
+      <div class="pane" data-pane="fill">
+        <div class="row">
+          <span class="lbl">相似度</span>
+          <input type="range" id="sim" min="0" max="100" value="30">
+          <span class="val" id="simVal">30</span>
+        </div>
+        <div class="row">
+          <span class="lbl">范围</span>
+          <div class="seg" id="fillScope">
+            <button class="on" data-scope="connected">连通区域</button>
+            <button data-scope="global">全图同色</button>
+          </div>
+        </div>
       </div>
-      <label class="lbl" for="thick">粗细</label>
-      <input type="range" id="thick" min="1" max="60" value="8">
-      <b id="thickVal">8px</b>
-      <button id="outlineBtn" class="primary">应用描边</button>
+
+      <!-- 橡皮擦 -->
+      <div class="pane" data-pane="eraser" hidden>
+        <div class="row">
+          <span class="lbl">大小</span>
+          <input type="range" id="eraserSize" min="1" max="100" value="20">
+          <span class="val" id="eraserSizeVal">20px</span>
+        </div>
+      </div>
+
+      <!-- 画笔 -->
+      <div class="pane" data-pane="brush" hidden>
+        <div class="swatches" id="brushSwatches">
+          <button class="sw-btn" id="pickBtn" title="从图片取色" aria-label="吸管取色"><svg class="i"><use href="#i-pipette"/></svg></button>
+          <label class="sw custom" title="自定义颜色"><input type="color" id="brushCustom" value="#ff7a00"></label>
+          <span class="sw-sep"></span>
+        </div>
+        <div class="row">
+          <span class="lbl">大小</span>
+          <input type="range" id="brushSize" min="1" max="100" value="8">
+          <span class="val" id="brushSizeVal">8px</span>
+        </div>
+      </div>
+
+      <!-- 描边 -->
+      <div class="pane" data-pane="outline" hidden>
+        <div class="row">
+          <span class="lbl">颜色</span>
+          <div class="swatches" id="outlineSwatches">
+            <button class="sw on" style="--c:#ffffff" data-color="#ffffff" title="白"></button>
+            <button class="sw" style="--c:#000000" data-color="#000000" title="黑"></button>
+            <label class="sw custom" title="自定义颜色"><input type="color" id="outlineCustom" value="#ffd400"></label>
+          </div>
+        </div>
+        <div class="row">
+          <span class="lbl">粗细</span>
+          <input type="range" id="thick" min="1" max="60" value="8">
+          <span class="val" id="thickVal">8px</span>
+        </div>
+        <div class="row actions">
+          <span class="info muted" data-info></span>
+          <button data-compare>按住看原图</button>
+          <button class="primary" data-apply>应用</button>
+        </div>
+      </div>
+
+      <!-- 削边 -->
+      <div class="pane" data-pane="erode" hidden>
+        <div class="row">
+          <span class="lbl">削去</span>
+          <input type="range" id="erode" min="1" max="20" value="2">
+          <span class="val" id="erodeVal">2px</span>
+        </div>
+        <div class="row actions">
+          <span class="info muted" data-info></span>
+          <button data-compare>按住看原图</button>
+          <button class="primary" data-apply>应用</button>
+        </div>
+      </div>
+
+      <!-- 裁剪 -->
+      <div class="pane" data-pane="crop" hidden>
+        <div class="row wrap">
+          <button id="autoTrimBtn">自动裁透明边</button>
+          <label class="chk"><input type="checkbox" id="cropSquare"> 正方形</label>
+          <span class="grow"></span>
+          <button id="cropResetBtn">重置</button>
+        </div>
+        <div class="row actions">
+          <span class="info muted" id="cropInfo"></span>
+          <button class="primary" id="cropApplyBtn">应用裁剪</button>
+        </div>
+      </div>
+
+      <!-- 量化色板 -->
+      <div class="pane" data-pane="quant" hidden>
+        <div class="row">
+          <span class="lbl">颜色数</span>
+          <input type="range" id="quantN" min="2" max="64" value="16">
+          <span class="val" id="quantNVal">16</span>
+        </div>
+        <div class="row">
+          <label class="chk"><input type="checkbox" id="quantDither"> 抖动</label>
+          <div class="palette-strip grow" id="paletteStrip"></div>
+        </div>
+        <div class="row actions">
+          <span class="info muted" data-info></span>
+          <button data-compare>按住看原图</button>
+          <button class="primary" data-apply>应用</button>
+        </div>
+      </div>
     </div>
 
-    <div class="pane" id="paneErode" hidden>
-      <label class="lbl" for="erode">削去</label>
-      <input type="range" id="erode" min="1" max="20" value="2">
-      <b id="erodeVal">2px</b>
-      <button id="erodeBtn" class="primary">应用削边</button>
-    </div>
-
-    <div class="pane" id="paneCrop" hidden>
-      <label class="lbl">上 <input type="number" class="crop-in" id="cropT" min="0" value="0"></label>
-      <label class="lbl">下 <input type="number" class="crop-in" id="cropB" min="0" value="0"></label>
-      <label class="lbl">左 <input type="number" class="crop-in" id="cropL" min="0" value="0"></label>
-      <label class="lbl">右 <input type="number" class="crop-in" id="cropR" min="0" value="0"></label>
-      <button id="autoTrimBtn">自动裁透明边</button>
-      <button id="cropBtn" class="primary">应用裁剪</button>
-    </div>
-
-    <div class="pane" id="paneEraser" hidden>
-      <label class="lbl" for="eraserSize">笔触大小</label>
-      <input type="range" id="eraserSize" min="1" max="100" value="20">
-      <b id="eraserSizeVal">20px</b>
-    </div>
-
-    <div id="hint" class="hint"></div>
+    <nav class="toolbar" id="toolbar">
+      <button data-tool="fill" class="on"><svg class="i"><use href="#i-wand"/></svg>消除</button>
+      <button data-tool="eraser"><svg class="i"><use href="#i-eraser"/></svg>橡皮擦</button>
+      <button data-tool="brush"><svg class="i"><use href="#i-brush"/></svg>画笔</button>
+      <span class="tsep"></span>
+      <button data-tool="outline"><svg class="i"><use href="#i-outline"/></svg>描边</button>
+      <button data-tool="erode"><svg class="i"><use href="#i-erode"/></svg>削边</button>
+      <button data-tool="crop"><svg class="i"><use href="#i-crop"/></svg>裁剪</button>
+      <button data-tool="quant"><svg class="i"><use href="#i-palette"/></svg>色板</button>
+    </nav>
   </div>
 </section>
 
@@ -340,8 +553,25 @@
 (() => {
   const $ = id => document.getElementById(id);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-  const DEFAULT_HINT = '点击图片区域消除相似颜色（仅连通区域）· 双指缩放 / 单指拖动平移';
   const INF = 1e12;
+  const MAX_HISTORY = 30;
+
+  const TIPS = {
+    fill: '点一下图片，消除相似颜色 · 单指拖动平移，双指缩放',
+    eraser: '单指拖动擦除 · 双指缩放平移',
+    brush: '单指拖动画画 · 双指缩放平移',
+    outline: '调整颜色和粗细，画面实时预览，满意后点「应用」',
+    erode: '去掉贴着透明区的边缘像素，可清掉抠图残留的杂边',
+    crop: '拖动框的四角或四边调整范围，拖框内可移动',
+    quant: '把整张图的颜色减少到指定数目（中位切分 + k-means 优化）',
+  };
+  const PARAM_TOOLS = new Set(['outline', 'erode', 'quant']);
+  const TOOL_NAMES = { outline: '描边', erode: '削边', quant: '量化色板' };
+  const BRUSH_PRESETS = [
+    ['#000000', '黑'], ['#ffffff', '白'], ['#ff3b30', '红'], ['#ff9500', '橙'],
+    ['#ffcc00', '黄'], ['#34c759', '绿'], ['#00c7be', '青'], ['#007aff', '蓝'],
+    ['#af52de', '紫'], ['#ff2d92', '粉'], ['#8e5b3a', '棕'], ['#8e8e93', '灰'],
+  ];
 
   const importView = $('importView');
   const editorView = $('editorView');
@@ -356,28 +586,23 @@
   const enterBtn = $('enterBtn');
   const backBtn = $('backBtn');
   const undoBtn = $('undoBtn');
+  const redoBtn = $('redoBtn');
   const exportBtn = $('exportBtn');
+  const sizeInfo = $('sizeInfo');
   const simRange = $('sim');
-  const simVal = $('simVal');
-  const thickRange = $('thick');
-  const thickVal = $('thickVal');
-  const outlineBtn = $('outlineBtn');
-  const erodeRange = $('erode');
-  const erodeVal = $('erodeVal');
-  const erodeBtn = $('erodeBtn');
-  const cropInputs = { t: $('cropT'), b: $('cropB'), l: $('cropL'), r: $('cropR') };
-  const autoTrimBtn = $('autoTrimBtn');
-  const cropBtn = $('cropBtn');
-  const paneOutline = $('paneOutline');
-  const paneErode = $('paneErode');
-  const paneCrop = $('paneCrop');
-  const paneEraser = $('paneEraser');
   const eraserRange = $('eraserSize');
-  const eraserVal = $('eraserSizeVal');
+  const brushRange = $('brushSize');
+  const thickRange = $('thick');
+  const erodeRange = $('erode');
+  const quantRange = $('quantN');
+  const quantDither = $('quantDither');
+  const paletteStrip = $('paletteStrip');
+  const cropSquareChk = $('cropSquare');
+  const cropInfo = $('cropInfo');
+  const cropApplyBtn = $('cropApplyBtn');
   const brushPreview = $('brushPreview');
-  let brushTimer = 0;
-  let tab = 'outline';
-  const hint = $('hint');
+  const toastEl = $('toast');
+  const badge = $('badge');
   const stage = $('stage');
   const view = $('view');
   const vctx = view.getContext('2d');
@@ -385,6 +610,9 @@
   // 工作画布：保存当前编辑结果（真实像素）
   const work = document.createElement('canvas');
   const wctx = work.getContext('2d', { willReadFrequently: true });
+  // 预览画布：描边 / 削边 / 量化的未应用结果
+  const pv = document.createElement('canvas');
+  const pvctx = pv.getContext('2d');
 
   // 棋盘格底纹，用于显示透明区域
   const checker = document.createElement('canvas');
@@ -400,8 +628,23 @@
 
   let origImg = null;
   let origUrl = null;
-  let undoStack = [];
-  let outlineColor = 'white';
+
+  // 编辑状态
+  let tool = 'fill';
+  let history = [];       // 每项 { img: 操作前的像素, dx, dy }：dx/dy 为操作后画布原点相对操作前原点的偏移（图片像素）
+  let redoStack = [];
+  let fillScope = 'connected';
+  let brushColor = '#000000';
+  let picking = false;    // 画笔吸管取色中
+  let outlineColor = '#ffffff';
+  let pending = null;     // 参数工具的预览 { img, dx, dy, msg, palette }
+  let armed = false;      // 参数工具是否处于"实时预览"状态
+  let applied = false;    // 刚刚应用过（按钮显示"已应用"）
+  let comparing = false;  // 按住看原图
+  let previewTimer = 0;
+  let crop = { x0: 0, y0: 0, x1: 1, y1: 1 };
+  let cropDrag = null;
+  let distinctColors = 0;
 
   // 视图状态
   let cssW = 1, cssH = 1, dpr = 1;
@@ -409,19 +652,34 @@
 
   // 指针状态
   const ptrs = new Map();   // pointerId -> {x, y}
-  let tap = null;           // 单指按下的信息，用于判断是否为点击
-  let pinch = null;         // 双指缩放起始状态
-  let multi = false;        // 本次按下过程中是否出现过多指
-  let stroke = null;        // 橡皮擦当前一笔：{ before, last }，抬手后整笔入撤销栈
+  let tap = null;           // 单指按下信息，用于判断点击
+  let gesture = null;       // 'pan' | 'draw' | 'crop' | 'pick'
+  let pinch = null;
+  let multi = false;
+  let stroke = null;        // 画笔/橡皮擦当前一笔 { before, last }
+  let mousePan = null;      // 鼠标右键/中键拖动平移
+  let spaceDown = false;
+  let hover = null;         // 鼠标悬停位置（画笔/橡皮擦显示笔触圈）
 
   const minScale = () => fitScale * 0.2;
   const maxScale = () => fitScale * 40;
 
-  function setHint(msg) { hint.textContent = msg; }
+  let toastTimer = 0;
+  function toast(msg, ms = 2400) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
+  }
   function showView(name) {
     importView.classList.toggle('active', name === 'import');
     editorView.classList.toggle('active', name === 'editor');
   }
+  function hexToRgb(h) {
+    const n = parseInt(h.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  const toHex = (r, g, b) => '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
 
   // ---------- 导入页 ----------
   function targetSize() {
@@ -491,18 +749,20 @@
     wctx.imageSmoothingQuality = 'high';
     wctx.clearRect(0, 0, w, h);
     wctx.drawImage(origImg, 0, 0, w, h);
-    undoStack = [];
+    history = [];
+    redoStack = [];
     updateUndo();
     showView('editor');
-    setTab('outline');
     resizeView();
     fitView();
+    setTool('fill', true);
+    updateSizeInfo();
     render();
-    setHint(DEFAULT_HINT);
   });
 
   backBtn.addEventListener('click', () => {
-    if (undoStack.length && !confirm('返回导入页将丢弃当前编辑结果，确定吗？')) return;
+    if (history.length && !confirm('返回导入页将丢弃当前编辑结果，确定吗？')) return;
+    clearPending();
     showView('import');
   });
 
@@ -518,62 +778,70 @@
     view.width = Math.round(cssW * dpr);
     view.height = Math.round(cssH * dpr);
   }
-  function centerView() {
-    tx = (cssW - work.width * scale) / 2;
-    ty = (cssH - work.height * scale) / 2;
-  }
   function fitView() {
     const pad = 20;
-    fitScale = Math.max(0.01, Math.min((cssW - pad * 2) / work.width, (cssH - pad * 2) / work.height));
+    const W = pending ? pv.width : work.width, H = pending ? pv.height : work.height;
+    fitScale = Math.max(0.01, Math.min((cssW - pad * 2) / W, (cssH - pad * 2) / H));
     scale = fitScale;
-    centerView();
+    const ox = pending ? pending.dx : 0, oy = pending ? pending.dy : 0;
+    tx = (cssW - W * scale) / 2 - ox * scale;
+    ty = (cssH - H * scale) / 2 - oy * scale;
   }
+  function updateSizeInfo() {
+    sizeInfo.textContent = `${work.width} × ${work.height}`;
+  }
+
   function render() {
     vctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     vctx.clearRect(0, 0, cssW, cssH);
-    const dw = work.width * scale, dh = work.height * scale;
+    const usePv = pending && !comparing;
+    const src = usePv ? pv : work;
+    const x = tx + (usePv ? pending.dx : 0) * scale;
+    const y = ty + (usePv ? pending.dy : 0) * scale;
+    const dw = src.width * scale, dh = src.height * scale;
     vctx.fillStyle = vctx.createPattern(checker, 'repeat');
-    vctx.fillRect(tx, ty, dw, dh);
+    vctx.fillRect(x, y, dw, dh);
     vctx.imageSmoothingEnabled = scale < 1;
-    vctx.drawImage(work, tx, ty, dw, dh);
+    vctx.drawImage(src, x, y, dw, dh);
 
-    // 裁剪模式：红框外的区域压暗显示
-    if (tab === 'crop') {
-      const W = work.width, H = work.height;
-      const c = cropVals();
-      const midH = (H - c.t - c.b) * scale;
-      vctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-      vctx.fillRect(tx, ty, dw, c.t * scale);
-      vctx.fillRect(tx, ty + (H - c.b) * scale, dw, c.b * scale);
-      vctx.fillRect(tx, ty + c.t * scale, c.l * scale, midH);
-      vctx.fillRect(tx + (W - c.r) * scale, ty + c.t * scale, c.r * scale, midH);
-      vctx.strokeStyle = '#ffffff';
-      vctx.lineWidth = 1.5;
-      vctx.setLineDash([6, 4]);
-      vctx.strokeRect(tx + c.l * scale, ty + c.t * scale, (W - c.l - c.r) * scale, midH);
-      vctx.setLineDash([]);
+    if (tool === 'crop') drawCropOverlay();
+
+    if (hover && (tool === 'brush' || tool === 'eraser') && !picking) {
+      const r = Math.max(1.5, (tool === 'brush' ? +brushRange.value : +eraserRange.value) * scale / 2);
+      vctx.lineWidth = 1;
+      vctx.strokeStyle = 'rgba(0,0,0,0.6)';
+      vctx.beginPath();
+      vctx.arc(hover.x, hover.y, r + 1, 0, Math.PI * 2);
+      vctx.stroke();
+      vctx.strokeStyle = '#fff';
+      vctx.beginPath();
+      vctx.arc(hover.x, hover.y, r, 0, Math.PI * 2);
+      vctx.stroke();
     }
+    badge.hidden = !(pending && !comparing);
   }
-  // 画布区尺寸变化（底部面板换高、软键盘弹出、地址栏收放等）时同步位图尺寸，
-  // 否则 CSS 尺寸变了而位图没变，画面会被拉伸变形
+
+  // 画布区尺寸变化（面板换高、软键盘、地址栏收放等）时同步位图尺寸，保持画面中心不动
   new ResizeObserver(() => {
     if (!editorView.classList.contains('active')) return;
     const oldW = cssW, oldH = cssH, hadSize = sized;
     resizeView();
     if (hadSize) {
-      // 保持画面中心不动
       tx += (cssW - oldW) / 2;
       ty += (cssH - oldH) / 2;
     }
     render();
   }).observe(stage);
 
-  // ---------- 指针：单指拖动平移 / 双指缩放 / 点击消除 ----------
+  $('fitBtn').addEventListener('click', () => { fitView(); render(); });
+
+  // ---------- 指针：拖动平移 / 双指缩放 / 点击消除 / 画笔 / 裁剪框 ----------
   function localPos(e) {
     const r = view.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const toImg = p => ({ x: (p.x - tx) / scale, y: (p.y - ty) / scale });
 
   function startPinch() {
     const [a, b] = [...ptrs.values()];
@@ -581,7 +849,14 @@
   }
 
   view.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) {
+      if (e.button === 1 || e.button === 2) {
+        e.preventDefault();
+        view.setPointerCapture(e.pointerId);
+        mousePan = { id: e.pointerId, ...localPos(e) };
+      }
+      return;
+    }
     e.preventDefault();
     view.setPointerCapture(e.pointerId);
     const p = localPos(e);
@@ -589,30 +864,64 @@
     if (ptrs.size === 1) {
       multi = false;
       tap = { x: p.x, y: p.y, t: performance.now(), moved: false };
-      if (tab === 'eraser') beginErase(p);
+      if (spaceDown) {
+        gesture = 'pan';
+      } else if (tool === 'brush' && picking) {
+        gesture = 'pick';
+        pickAt(p, false);
+      } else if (tool === 'brush' || tool === 'eraser') {
+        gesture = 'draw';
+        beginStroke(p);
+      } else if (tool === 'crop') {
+        const h = hitCrop(p);
+        if (h) {
+          gesture = 'crop';
+          cropDrag = { h, start: toImg(p), rect: { ...crop } };
+        } else {
+          gesture = 'pan';
+        }
+      } else {
+        gesture = 'pan';
+      }
     } else {
       multi = true;
       tap = null;
       cancelStroke();
+      if (cropDrag) { crop = cropDrag.rect; cropDrag = null; updateCropInfo(); }
+      gesture = null;
       if (ptrs.size === 2) startPinch();
     }
   });
 
   view.addEventListener('pointermove', e => {
+    if (mousePan && e.pointerId === mousePan.id) {
+      const p = localPos(e);
+      tx += p.x - mousePan.x;
+      ty += p.y - mousePan.y;
+      mousePan.x = p.x;
+      mousePan.y = p.y;
+      render();
+      return;
+    }
+    if (e.pointerType === 'mouse') {
+      hover = localPos(e);
+      if (!ptrs.size && (tool === 'brush' || tool === 'eraser')) render();
+    }
     if (!ptrs.has(e.pointerId)) return;
     const p = localPos(e);
     const prev = ptrs.get(e.pointerId);
     ptrs.set(e.pointerId, p);
 
     if (ptrs.size === 1) {
-      if (tab === 'eraser') {
-        eraseTo(p);
-      } else {
+      if (tap && dist(p, tap) > 6) tap.moved = true;
+      if (gesture === 'draw') strokeTo(p);
+      else if (gesture === 'pick') pickAt(p, false);
+      else if (gesture === 'crop') dragCrop(p);
+      else if (gesture === 'pan') {
         tx += p.x - prev.x;
         ty += p.y - prev.y;
         render();
       }
-      if (tap && dist(p, tap) > 6) tap.moved = true;
     } else if (ptrs.size >= 2 && pinch && pinch.d > 1) {
       const [a, b] = [...ptrs.values()];
       const d = dist(a, b);
@@ -629,21 +938,34 @@
   });
 
   function endPointer(e, canTap) {
+    if (mousePan && e.pointerId === mousePan.id) { mousePan = null; return; }
     if (!ptrs.has(e.pointerId)) return;
     const p = localPos(e);
     ptrs.delete(e.pointerId);
-    commitStroke();
+    if (canTap) commitStroke(); else cancelStroke();
+    if (gesture === 'pick' && canTap) pickAt(p, true);
+    if (cropDrag) cropDrag = null;
     if (ptrs.size === 0) {
-      if (canTap && tab !== 'crop' && tab !== 'eraser' && tap && !multi && !tap.moved && performance.now() - tap.t < 500) {
+      if (canTap && tool === 'fill' && gesture === 'pan' && tap && !multi && !tap.moved && performance.now() - tap.t < 500) {
         fillAt(p.x, p.y);
       }
       tap = null;
       multi = false;
       pinch = null;
+      gesture = null;
+    } else if (ptrs.size === 1) {
+      // 双指松开一指：剩下那根手指只平移，不画也不消除
+      pinch = null;
+      gesture = 'pan';
+    } else if (ptrs.size === 2) {
+      startPinch();
     }
   }
   view.addEventListener('pointerup', e => endPointer(e, true));
   view.addEventListener('pointercancel', e => endPointer(e, false));
+  view.addEventListener('pointerleave', e => {
+    if (e.pointerType === 'mouse' && hover) { hover = null; render(); }
+  });
   view.addEventListener('contextmenu', e => e.preventDefault());
 
   // 鼠标滚轮缩放（以光标为中心）
@@ -658,48 +980,123 @@
     render();
   }, { passive: false });
 
-  // ---------- 撤销 ----------
-  function updateUndo() { undoBtn.disabled = undoStack.length === 0; }
-  function pushUndo(snap) {
-    undoStack.push(snap);
-    if (undoStack.length > 20) undoStack.shift();
-    updateUndo();
-  }
-  undoBtn.addEventListener('click', () => {
-    const s = undoStack.pop();
-    if (!s) return;
-    const sizeChanged = work.width !== s.width || work.height !== s.height;
-    work.width = s.width;
-    work.height = s.height;
-    wctx.putImageData(s, 0, 0);
-    if (sizeChanged) centerView();
-    updateUndo();
-    render();
-    setHint('已撤销');
+  // 键盘：Ctrl+Z 撤销，Ctrl+Shift+Z / Ctrl+Y 重做，按住空格拖动平移
+  window.addEventListener('keydown', e => {
+    if (!editorView.classList.contains('active')) return;
+    if (e.target.matches && e.target.matches('input[type="number"], input[type="text"]')) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      e.shiftKey ? redo() : undo();
+    } else if (mod && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      redo();
+    } else if (e.code === 'Space') {
+      spaceDown = true;
+      view.classList.add('grab');
+      e.preventDefault();
+    }
+  });
+  window.addEventListener('keyup', e => {
+    if (e.code === 'Space') {
+      spaceDown = false;
+      view.classList.remove('grab');
+    }
   });
 
-  // ---------- 连通 + 相似色消除 ----------
+  // ---------- 撤销 / 重做 ----------
+  function updateUndo() {
+    undoBtn.disabled = history.length === 0;
+    redoBtn.disabled = redoStack.length === 0;
+  }
+  function snapshot() { return wctx.getImageData(0, 0, work.width, work.height); }
+  function restore(img) {
+    if (work.width !== img.width || work.height !== img.height) {
+      work.width = img.width;
+      work.height = img.height;
+    }
+    wctx.putImageData(img, 0, 0);
+  }
+  function pushHistory(entry) {
+    history.push(entry);
+    if (history.length > MAX_HISTORY) history.shift();
+    redoStack = [];
+    updateUndo();
+  }
+  // 提交一次改动：img 为新像素，(dx, dy) 为新画布原点相对旧原点的偏移
+  function commit(img, dx, dy, msg) {
+    pushHistory({ img: snapshot(), dx, dy });
+    restore(img);
+    tx += dx * scale;
+    ty += dy * scale;
+    afterChange();
+    if (msg) toast(msg);
+  }
+  function afterChange() {
+    updateSizeInfo();
+    if (tool === 'crop') resetCrop();
+    if (tool === 'quant') countDistinct();
+    if (armed && PARAM_TOOLS.has(tool)) schedulePreview(0);
+    render();
+  }
+  function undo() {
+    cancelStroke();
+    const e = history.pop();
+    if (!e) return;
+    redoStack.push({ img: snapshot(), dx: e.dx, dy: e.dy });
+    restore(e.img);
+    tx -= e.dx * scale;
+    ty -= e.dy * scale;
+    updateUndo();
+    afterChange();
+    toast('已撤销');
+  }
+  function redo() {
+    cancelStroke();
+    const e = redoStack.pop();
+    if (!e) return;
+    history.push({ img: snapshot(), dx: e.dx, dy: e.dy });
+    restore(e.img);
+    tx += e.dx * scale;
+    ty += e.dy * scale;
+    updateUndo();
+    afterChange();
+    toast('已重做');
+  }
+  undoBtn.addEventListener('click', undo);
+  redoBtn.addEventListener('click', redo);
+
+  // ---------- 消除：连通 / 全图相似色 ----------
   // 颜色距离为 RGBA 四维欧氏距离，阈值 = (相似度)^2 * 510，低端更精细
   function floodRemove(data, W, H, sx, sy, thr) {
     const si = (sy * W + sx) * 4;
     const sr = data[si], sg = data[si + 1], sb = data[si + 2], sa = data[si + 3];
     const thr2 = thr * thr;
-    const seen = new Uint8Array(W * H);
-    const q = new Int32Array(W * H);
-    let head = 0, tail = 0, cnt = 0;
-
     const matches = p => {
       const o = p * 4;
       const dr = data[o] - sr, dg = data[o + 1] - sg, db = data[o + 2] - sb, da = data[o + 3] - sa;
       return dr * dr + dg * dg + db * db + da * da <= thr2;
     };
+    let cnt = 0;
+    if (fillScope === 'global') {
+      for (let p = 0, n = W * H; p < n; p++) {
+        if (data[p * 4 + 3] !== 0 && matches(p)) {
+          const o = p * 4;
+          data[o] = data[o + 1] = data[o + 2] = data[o + 3] = 0;
+          cnt++;
+        }
+      }
+      return cnt;
+    }
+    const seen = new Uint8Array(W * H);
+    const q = new Int32Array(W * H);
+    let head = 0, tail = 0;
     const tryPush = p => {
       if (!seen[p] && matches(p)) {
         seen[p] = 1;
         q[tail++] = p;
       }
     };
-
     const seed = sy * W + sx;
     seen[seed] = 1;
     q[tail++] = seed;
@@ -722,32 +1119,27 @@
     const ix = Math.floor((x - tx) / scale);
     const iy = Math.floor((y - ty) / scale);
     if (ix < 0 || iy < 0 || ix >= W || iy >= H) return;
-
-    const before = wctx.getImageData(0, 0, W, H);
+    const before = snapshot();
     if (before.data[(iy * W + ix) * 4 + 3] === 0) {
-      setHint('该位置已经是透明的，换个地方试试');
+      toast('这里已经是透明的，换个地方试试');
       return;
     }
     const img = new ImageData(new Uint8ClampedArray(before.data), W, H);
     const s = +simRange.value / 100;
     const removed = floodRemove(img.data, W, H, ix, iy, s * s * 510);
-    wctx.putImageData(img, 0, 0);
-    pushUndo(before);
-    render();
-    setHint(`已消除 ${removed} 个像素`);
+    commit(img, 0, 0, `已消除 ${removed} 个像素`);
   }
 
-  // ---------- 橡皮擦 ----------
-  // 笔触大小为直径（图片像素），擦除时用圆形笔刷沿路径连续擦除（destination-out 抗锯齿）
-  function toImg(p) {
-    return { x: (p.x - tx) / scale, y: (p.y - ty) / scale };
-  }
-  function eraseSegment(a, b, r) {
+  // ---------- 画笔 / 橡皮擦 ----------
+  // 大小为直径（图片像素），沿路径用圆头线段连续绘制；抬手后整笔进入撤销栈
+  function strokeSegment(a, b) {
+    const eraser = tool === 'eraser';
+    const r = (eraser ? +eraserRange.value : +brushRange.value) / 2;
     wctx.save();
-    wctx.globalCompositeOperation = 'destination-out';
-    wctx.strokeStyle = '#000';
-    wctx.fillStyle = '#000';
+    wctx.globalCompositeOperation = eraser ? 'destination-out' : 'source-over';
+    wctx.strokeStyle = wctx.fillStyle = eraser ? '#000' : brushColor;
     wctx.lineCap = 'round';
+    wctx.lineJoin = 'round';
     wctx.lineWidth = r * 2;
     wctx.beginPath();
     wctx.moveTo(a.x, a.y);
@@ -758,42 +1150,175 @@
     wctx.fill();
     wctx.restore();
   }
-  function beginErase(p) {
-    const before = wctx.getImageData(0, 0, work.width, work.height);
-    stroke = { before, last: toImg(p) };
-    eraseSegment(stroke.last, stroke.last, +eraserRange.value / 2);
+  function beginStroke(p) {
+    stroke = { before: snapshot(), last: toImg(p) };
+    strokeSegment(stroke.last, stroke.last);
     render();
   }
-  function eraseTo(p) {
+  function strokeTo(p) {
     if (!stroke) return;
     const cur = toImg(p);
-    eraseSegment(stroke.last, cur, +eraserRange.value / 2);
+    strokeSegment(stroke.last, cur);
     stroke.last = cur;
+    if (hover) hover = p;
     render();
   }
   function commitStroke() {
     if (!stroke) return;
-    pushUndo(stroke.before);
+    pushHistory({ img: stroke.before, dx: 0, dy: 0 });
     stroke = null;
-    setHint('已擦除，撤销可回退整笔');
   }
-  // 出现第二根手指（双指缩放/平移）时，把这一笔已擦掉的部分整体还原
+  // 出现第二根手指（双指缩放/平移）时，把这一笔整体还原
   function cancelStroke() {
     if (!stroke) return;
     wctx.putImageData(stroke.before, 0, 0);
     stroke = null;
     render();
   }
-  function showBrushPreview() {
-    const d = Math.max(4, +eraserRange.value * scale);
+
+  function showBrushPreview(size, color) {
+    const d = Math.max(4, size * scale);
     brushPreview.style.width = brushPreview.style.height = d + 'px';
+    brushPreview.style.background = color || 'rgba(255, 255, 255, 0.12)';
     brushPreview.classList.add('show');
-    clearTimeout(brushTimer);
-    brushTimer = setTimeout(() => brushPreview.classList.remove('show'), 500);
+    clearTimeout(showBrushPreview.t);
+    showBrushPreview.t = setTimeout(() => brushPreview.classList.remove('show'), 600);
   }
   eraserRange.addEventListener('input', () => {
-    eraserVal.textContent = eraserRange.value + 'px';
-    showBrushPreview();
+    $('eraserSizeVal').textContent = eraserRange.value + 'px';
+    showBrushPreview(+eraserRange.value);
+  });
+  brushRange.addEventListener('input', () => {
+    $('brushSizeVal').textContent = brushRange.value + 'px';
+    showBrushPreview(+brushRange.value, brushColor);
+  });
+
+  // 画笔颜色：预设色块 + 自定义 + 吸管
+  const brushSwatches = $('brushSwatches');
+  const brushCustom = $('brushCustom');
+  const brushCustomLabel = brushCustom.parentElement;
+  const pickBtn = $('pickBtn');
+  for (const [c, name] of BRUSH_PRESETS) {
+    const b = document.createElement('button');
+    b.className = 'sw';
+    b.style.setProperty('--c', c);
+    b.dataset.color = c;
+    b.title = name;
+    b.setAttribute('aria-label', name);
+    brushSwatches.appendChild(b);
+  }
+  function setBrushColor(c, fromCustom) {
+    brushColor = c.toLowerCase();
+    let matched = false;
+    brushSwatches.querySelectorAll('.sw[data-color]').forEach(b => {
+      const on = !fromCustom && b.dataset.color === brushColor;
+      b.classList.toggle('on', on);
+      if (on) matched = true;
+    });
+    brushCustomLabel.classList.toggle('on', !matched);
+    if (!matched) brushCustomLabel.style.setProperty('--c', brushColor);
+  }
+  brushSwatches.addEventListener('click', e => {
+    const b = e.target.closest('.sw[data-color]');
+    if (!b) return;
+    setPicking(false);
+    setBrushColor(b.dataset.color);
+  });
+  brushCustom.addEventListener('input', () => { setPicking(false); setBrushColor(brushCustom.value, true); });
+  function setPicking(on) {
+    picking = on;
+    pickBtn.classList.toggle('on', on);
+    if (on) toast('点图片上的颜色来取色');
+    render();
+  }
+  pickBtn.addEventListener('click', () => setPicking(!picking));
+  function pickAt(p, done) {
+    const q = toImg(p);
+    const ix = Math.floor(q.x), iy = Math.floor(q.y);
+    if (ix < 0 || iy < 0 || ix >= work.width || iy >= work.height) return;
+    const d = wctx.getImageData(ix, iy, 1, 1).data;
+    if (d[3] < 8) {
+      if (done) toast('这里是透明的，没取到颜色');
+      return;
+    }
+    const hex = toHex(d[0], d[1], d[2]);
+    brushCustom.value = hex;
+    setBrushColor(hex);
+    if (done) {
+      setPicking(false);
+      toast('已取色 ' + hex);
+    }
+  }
+  setBrushColor(brushColor);
+
+  // 消除范围
+  $('fillScope').addEventListener('click', e => {
+    const b = e.target.closest('[data-scope]');
+    if (!b) return;
+    fillScope = b.dataset.scope;
+    $('fillScope').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    toast(fillScope === 'global' ? '点一下：全图所有相似颜色都会被消除' : '点一下：只消除和点击处相连的相似颜色');
+  });
+  simRange.addEventListener('input', () => { $('simVal').textContent = simRange.value; });
+
+  // ---------- 参数工具：实时预览 + 应用 ----------
+  function paneEl(t) { return document.querySelector(`[data-pane="${t}"]`); }
+  function schedulePreview(delay = 40) {
+    armed = true;
+    applied = false;
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(computePreview, delay);
+    updateApplyUI();
+  }
+  function computePreview() {
+    if (!armed || !PARAM_TOOLS.has(tool)) return;
+    const r = PREVIEW_FN[tool]();
+    pending = r && r.img ? r : null;
+    if (pending) {
+      pv.width = r.img.width;
+      pv.height = r.img.height;
+      pvctx.putImageData(r.img, 0, 0);
+    }
+    const info = paneEl(tool).querySelector('[data-info]');
+    if (info) info.textContent = r ? (r.info || '') : '';
+    if (tool === 'quant') renderPalette(pending ? pending.palette : null);
+    if (r && !r.img && r.msg) toast(r.msg);
+    updateApplyUI();
+    render();
+  }
+  function clearPending() {
+    clearTimeout(previewTimer);
+    pending = null;
+    armed = false;
+    applied = false;
+    comparing = false;
+    updateApplyUI();
+  }
+  function updateApplyUI() {
+    document.querySelectorAll('[data-apply]').forEach(b => {
+      b.disabled = !pending;
+      b.textContent = applied && !pending ? '已应用' : '应用';
+    });
+  }
+  function applyPending() {
+    if (!pending) return;
+    const p = pending;
+    pending = null;
+    armed = false;
+    commit(p.img, p.dx, p.dy, p.msg + (tool === 'outline' ? '（可换颜色再描一层）' : ''));
+    applied = true;
+    updateApplyUI();
+    render();
+  }
+  document.querySelectorAll('[data-apply]').forEach(b => b.addEventListener('click', applyPending));
+  document.querySelectorAll('[data-compare]').forEach(b => {
+    const on = e => { e.preventDefault(); comparing = true; render(); };
+    const off = () => { if (comparing) { comparing = false; render(); } };
+    b.addEventListener('pointerdown', on);
+    b.addEventListener('pointerup', off);
+    b.addEventListener('pointerleave', off);
+    b.addEventListener('pointercancel', off);
+    b.addEventListener('contextmenu', e => e.preventDefault());
   });
 
   // ---------- 描边 ----------
@@ -837,11 +1362,10 @@
     }
   }
 
-  function applyOutline() {
+  function previewOutline() {
     const N = +thickRange.value;
     const W0 = work.width, H0 = work.height;
-    const before = wctx.getImageData(0, 0, W0, H0);
-    const src = before.data;
+    const src = snapshot().data;
     const W = W0 + 2 * N, H = H0 + 2 * N;
 
     // 到最近有内容像素的平方距离（有内容处为 0），内容放在扩边后的 (N, N) 偏移处
@@ -855,15 +1379,12 @@
         }
       }
     }
-    if (!hasContent) {
-      setHint('没有可描边的内容');
-      return;
-    }
+    if (!hasContent) return { msg: '没有可描边的内容' };
     distSq(D, W, H);
 
     const out = new ImageData(W, H);
     const od = out.data;
-    const c = outlineColor === 'white' ? 255 : 0;
+    const [cr, cg, cb] = hexToRgb(outlineColor);
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         const i = y * W + x;
@@ -879,43 +1400,41 @@
         const ra = oa + a * (1 - oa);
         if (ra > 0) {
           const k = i * 4;
-          const cw = c * a * (1 - oa);
-          od[k] = (r * oa + cw) / ra;
-          od[k + 1] = (g * oa + cw) / ra;
-          od[k + 2] = (b * oa + cw) / ra;
+          const w = a * (1 - oa);
+          od[k] = (r * oa + cr * w) / ra;
+          od[k + 1] = (g * oa + cg * w) / ra;
+          od[k + 2] = (b * oa + cb * w) / ra;
           od[k + 3] = ra * 255;
         }
       }
     }
-
-    pushUndo(before);
-    work.width = W;
-    work.height = H;
-    wctx.putImageData(out, 0, 0);
-    centerView();
-    render();
-    setHint(`已描${outlineColor === 'white' ? '白' : '黑'}边 ${N}px，画布扩大到 ${W} × ${H}`);
+    return { img: out, dx: -N, dy: -N, msg: `已描边 ${N}px`, info: `画布 ${W} × ${H}` };
   }
 
-  outlineBtn.addEventListener('click', applyOutline);
-
-  document.querySelectorAll('[data-color]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      outlineColor = btn.dataset.color;
-      document.querySelectorAll('[data-color]').forEach(b => b.classList.toggle('on', b === btn));
-    });
+  const outlineSwatches = $('outlineSwatches');
+  const outlineCustom = $('outlineCustom');
+  function setOutlineColor(c, custom) {
+    outlineColor = c.toLowerCase();
+    outlineSwatches.querySelectorAll('.sw[data-color]').forEach(b => b.classList.toggle('on', !custom && b.dataset.color === outlineColor));
+    outlineCustom.parentElement.classList.toggle('on', !!custom);
+    if (custom) outlineCustom.parentElement.style.setProperty('--c', outlineColor);
+    schedulePreview();
+  }
+  outlineSwatches.addEventListener('click', e => {
+    const b = e.target.closest('.sw[data-color]');
+    if (b) setOutlineColor(b.dataset.color, false);
+  });
+  outlineCustom.addEventListener('input', () => setOutlineColor(outlineCustom.value, true));
+  thickRange.addEventListener('input', () => {
+    $('thickVal').textContent = thickRange.value + 'px';
+    schedulePreview();
   });
 
-  simRange.addEventListener('input', () => { simVal.textContent = simRange.value; });
-  thickRange.addEventListener('input', () => { thickVal.textContent = thickRange.value + 'px'; });
-
-  // ---------- 削边：去掉与透明区相邻的边缘像素（可去掉边缘杂色） ----------
-  function erodeEdges() {
+  // ---------- 削边：去掉与透明区相邻的边缘像素 ----------
+  function previewErode() {
     const N = +erodeRange.value;
     const W0 = work.width, H0 = work.height;
-    const before = wctx.getImageData(0, 0, W0, H0);
-    const src = before.data;
-
+    const src = snapshot().data;
     // 外面加一圈透明像素，图片边界也会被削
     const W = W0 + 2, H = H0 + 2;
     const D = new Float64Array(W * H);
@@ -927,7 +1446,6 @@
       }
     }
     distSq(D, W, H);
-
     const img = new ImageData(new Uint8ClampedArray(src), W0, H0);
     const d = img.data;
     let changed = 0;
@@ -935,48 +1453,332 @@
       for (let x = 0; x < W0; x++) {
         const o = (y * W0 + x) * 4;
         if (d[o + 3] === 0) continue;
-        const dist = Math.sqrt(D[(y + 1) * W + x + 1]);
-        if (dist <= N) {
+        const dd = Math.sqrt(D[(y + 1) * W + x + 1]);
+        if (dd <= N) {
           d[o] = d[o + 1] = d[o + 2] = d[o + 3] = 0;
           changed++;
-        } else if (dist < N + 1) {
+        } else if (dd < N + 1) {
           // 再往里一圈做半透明过渡，边缘更顺滑
-          d[o + 3] *= dist - N;
+          d[o + 3] *= dd - N;
           changed++;
         }
       }
     }
-    if (changed === 0) {
-      setHint('没有需要削去的边缘');
-      return;
-    }
-    pushUndo(before);
-    wctx.putImageData(img, 0, 0);
-    render();
-    setHint(`已削边 ${N}px，处理了 ${changed} 个边缘像素`);
+    if (!changed) return { msg: '没有需要削去的边缘' };
+    return { img, dx: 0, dy: 0, msg: `已削边 ${N}px`, info: `处理 ${changed} 个边缘像素` };
   }
-  erodeBtn.addEventListener('click', erodeEdges);
-  erodeRange.addEventListener('input', () => { erodeVal.textContent = erodeRange.value + 'px'; });
+  erodeRange.addEventListener('input', () => {
+    $('erodeVal').textContent = erodeRange.value + 'px';
+    schedulePreview();
+  });
 
-  // ---------- 裁剪 ----------
-  function cropVals() {
-    const W = work.width, H = work.height;
-    const num = el => Math.max(0, Math.round(+el.value || 0));
-    const t = Math.min(num(cropInputs.t), H - 1);
-    const b = Math.min(num(cropInputs.b), H - 1 - t);
-    const l = Math.min(num(cropInputs.l), W - 1);
-    const r = Math.min(num(cropInputs.r), W - 1 - l);
-    return { t, b, l, r };
+  // ---------- 量化色板 ----------
+  // 1) 以 5 位/通道（32768 格）统计不透明像素的颜色直方图
+  // 2) 中位切分（median cut）：反复把"加权方差最大"的颜色盒沿方差最大的通道按像素数中位切开，直到 K 个盒
+  // 3) 在直方图上跑几轮加权 k-means 修正调色板
+  // 4) 用 6 位/通道的查找表把每个像素映射到最近的调色板颜色（可选 Floyd–Steinberg 抖动），保留原透明度
+  const WR = 2, WG = 4, WB = 3; // 颜色距离权重（近似人眼敏感度）
+  function countDistinct() {
+    const d = snapshot().data;
+    const seen = new Set();
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 8) continue;
+      seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+      if (seen.size > 99999) break;
+    }
+    distinctColors = seen.size;
+    return distinctColors;
   }
-  function setCropInputs(t, b, l, r) {
-    cropInputs.t.value = t;
-    cropInputs.b.value = b;
-    cropInputs.l.value = l;
-    cropInputs.r.value = r;
+  function buildPalette(d, K) {
+    const NB = 32768;
+    const cnt = new Float64Array(NB), sr = new Float64Array(NB), sg = new Float64Array(NB), sb = new Float64Array(NB);
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 8) continue;
+      const k = ((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3);
+      cnt[k]++;
+      sr[k] += d[i];
+      sg[k] += d[i + 1];
+      sb[k] += d[i + 2];
+    }
+    const bins = [];
+    for (let k = 0; k < NB; k++) {
+      if (cnt[k]) bins.push({ r: sr[k] / cnt[k], g: sg[k] / cnt[k], b: sb[k] / cnt[k], n: cnt[k] });
+    }
+    if (!bins.length) return [];
+
+    const stats = list => {
+      let n = 0, mr = 0, mg = 0, mb = 0;
+      for (const c of list) { n += c.n; mr += c.r * c.n; mg += c.g * c.n; mb += c.b * c.n; }
+      mr /= n; mg /= n; mb /= n;
+      let vr = 0, vg = 0, vb = 0;
+      for (const c of list) {
+        vr += (c.r - mr) ** 2 * c.n;
+        vg += (c.g - mg) ** 2 * c.n;
+        vb += (c.b - mb) ** 2 * c.n;
+      }
+      vr *= WR; vg *= WG; vb *= WB;
+      return { list, n, mr, mg, mb, vr, vg, vb, score: vr + vg + vb };
+    };
+    const boxes = [stats(bins)];
+    while (boxes.length < K) {
+      let bi = -1, best = 0;
+      boxes.forEach((b, i) => { if (b.list.length > 1 && b.score > best) { best = b.score; bi = i; } });
+      if (bi < 0) break;
+      const box = boxes[bi];
+      const ch = box.vr >= box.vg && box.vr >= box.vb ? 'r' : (box.vg >= box.vb ? 'g' : 'b');
+      const list = box.list.slice().sort((a, b) => a[ch] - b[ch]);
+      let acc = 0, cut = 1;
+      for (let i = 0; i < list.length - 1; i++) {
+        acc += list[i].n;
+        cut = i + 1;
+        if (acc >= box.n / 2) break;
+      }
+      boxes.splice(bi, 1, stats(list.slice(0, cut)), stats(list.slice(cut)));
+    }
+    let pal = boxes.map(b => [b.mr, b.mg, b.mb]);
+
+    // 加权 k-means 修正
+    const P = pal.length;
+    for (let it = 0; it < 6; it++) {
+      const ar = new Float64Array(P), ag = new Float64Array(P), ab = new Float64Array(P), an = new Float64Array(P);
+      for (const c of bins) {
+        let bj = 0, bd = Infinity;
+        for (let j = 0; j < P; j++) {
+          const p = pal[j];
+          const dd = WR * (c.r - p[0]) ** 2 + WG * (c.g - p[1]) ** 2 + WB * (c.b - p[2]) ** 2;
+          if (dd < bd) { bd = dd; bj = j; }
+        }
+        ar[bj] += c.r * c.n; ag[bj] += c.g * c.n; ab[bj] += c.b * c.n; an[bj] += c.n;
+      }
+      let moved = 0;
+      pal = pal.map((p, j) => {
+        if (!an[j]) return p;
+        const q = [ar[j] / an[j], ag[j] / an[j], ab[j] / an[j]];
+        moved += Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]) + Math.abs(q[2] - p[2]);
+        return q;
+      });
+      if (moved < 0.5) break;
+    }
+    return pal.map(p => p.map(v => clamp(Math.round(v), 0, 255)));
+  }
+  function previewQuant() {
+    const K = +quantRange.value;
+    const before = snapshot();
+    const W = before.width, H = before.height;
+    const src = before.data;
+    if (distinctColors && distinctColors <= K) {
+      return { msg: `图片只有 ${distinctColors} 种颜色，不用再减少`, info: `当前 ${distinctColors} 色` };
+    }
+    const pal = buildPalette(src, K);
+    if (!pal.length) return { msg: '没有可处理的不透明像素' };
+    const P = pal.length;
+    // 6 位/通道查找表（惰性计算）
+    const lut = new Int16Array(262144).fill(-1);
+    const nearest = (r, g, b) => {
+      const k = ((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2);
+      let j = lut[k];
+      if (j < 0) {
+        const cr = (r & ~3) + 2, cg = (g & ~3) + 2, cb = (b & ~3) + 2;
+        let bd = Infinity;
+        for (let t = 0; t < P; t++) {
+          const p = pal[t];
+          const dd = WR * (cr - p[0]) ** 2 + WG * (cg - p[1]) ** 2 + WB * (cb - p[2]) ** 2;
+          if (dd < bd) { bd = dd; j = t; }
+        }
+        lut[k] = j;
+      }
+      return j;
+    };
+    const img = new ImageData(new Uint8ClampedArray(src), W, H);
+    const d = img.data;
+    const used = new Float64Array(P);
+    if (quantDither.checked) {
+      // Floyd–Steinberg：误差只在不透明像素之间传递
+      let cur = new Float32Array((W + 2) * 3), nxt = new Float32Array((W + 2) * 3);
+      for (let y = 0; y < H; y++) {
+        nxt.fill(0);
+        for (let x = 0; x < W; x++) {
+          const o = (y * W + x) * 4;
+          if (d[o + 3] < 8) continue;
+          const e = (x + 1) * 3;
+          const r = clamp(d[o] + cur[e], 0, 255), g = clamp(d[o + 1] + cur[e + 1], 0, 255), b = clamp(d[o + 2] + cur[e + 2], 0, 255);
+          const j = nearest(r | 0, g | 0, b | 0);
+          const p = pal[j];
+          d[o] = p[0]; d[o + 1] = p[1]; d[o + 2] = p[2];
+          used[j]++;
+          const er = r - p[0], eg = g - p[1], eb = b - p[2];
+          cur[e + 3] += er * 7 / 16; cur[e + 4] += eg * 7 / 16; cur[e + 5] += eb * 7 / 16;
+          nxt[e - 3] += er * 3 / 16; nxt[e - 2] += eg * 3 / 16; nxt[e - 1] += eb * 3 / 16;
+          nxt[e] += er * 5 / 16; nxt[e + 1] += eg * 5 / 16; nxt[e + 2] += eb * 5 / 16;
+          nxt[e + 3] += er / 16; nxt[e + 4] += eg / 16; nxt[e + 5] += eb / 16;
+        }
+        [cur, nxt] = [nxt, cur];
+      }
+    } else {
+      for (let o = 0; o < d.length; o += 4) {
+        if (d[o + 3] < 8) continue;
+        const j = nearest(d[o], d[o + 1], d[o + 2]);
+        const p = pal[j];
+        d[o] = p[0]; d[o + 1] = p[1]; d[o + 2] = p[2];
+        used[j]++;
+      }
+    }
+    const palette = pal.map((p, j) => ({ c: p, n: used[j] })).filter(x => x.n > 0);
+    palette.sort((a, b) => (0.299 * a.c[0] + 0.587 * a.c[1] + 0.114 * a.c[2]) - (0.299 * b.c[0] + 0.587 * b.c[1] + 0.114 * b.c[2]));
+    return {
+      img, dx: 0, dy: 0,
+      palette,
+      msg: `已量化为 ${palette.length} 色`,
+      info: `${distinctColors > 99999 ? '10万+' : distinctColors} 色 → ${palette.length} 色`,
+    };
+  }
+  function renderPalette(list) {
+    paletteStrip.innerHTML = '';
+    if (!list) return;
+    for (const { c } of list) {
+      const i = document.createElement('i');
+      i.style.background = toHex(c[0], c[1], c[2]);
+      i.title = toHex(c[0], c[1], c[2]);
+      paletteStrip.appendChild(i);
+    }
+  }
+  quantRange.addEventListener('input', () => {
+    $('quantNVal').textContent = quantRange.value;
+    schedulePreview(60);
+  });
+  quantDither.addEventListener('change', () => schedulePreview(0));
+
+  const PREVIEW_FN = { outline: previewOutline, erode: previewErode, quant: previewQuant };
+
+  // ---------- 裁剪：在画布上直接拖动裁剪框 ----------
+  function resetCrop() {
+    crop = { x0: 0, y0: 0, x1: work.width, y1: work.height };
+    if (cropSquareChk.checked) makeSquare();
+    updateCropInfo();
+  }
+  function cropInts() {
+    const W = work.width, H = work.height;
+    const x0 = clamp(Math.round(crop.x0), 0, W - 1), y0 = clamp(Math.round(crop.y0), 0, H - 1);
+    const x1 = clamp(Math.round(crop.x1), x0 + 1, W), y1 = clamp(Math.round(crop.y1), y0 + 1, H);
+    return { x0, y0, x1, y1, w: x1 - x0, h: y1 - y0 };
+  }
+  function updateCropInfo() {
+    const c = cropInts();
+    const full = c.w === work.width && c.h === work.height;
+    cropInfo.textContent = full ? `${c.w} × ${c.h}（未裁剪）` : `${work.width} × ${work.height} → ${c.w} × ${c.h}`;
+    cropApplyBtn.disabled = full;
+  }
+  function makeSquare() {
+    const w = crop.x1 - crop.x0, h = crop.y1 - crop.y0;
+    const s = Math.min(w, h);
+    const cx = (crop.x0 + crop.x1) / 2, cy = (crop.y0 + crop.y1) / 2;
+    crop = { x0: cx - s / 2, y0: cy - s / 2, x1: cx + s / 2, y1: cy + s / 2 };
+  }
+  function cropScreen() {
+    return { x0: tx + crop.x0 * scale, y0: ty + crop.y0 * scale, x1: tx + crop.x1 * scale, y1: ty + crop.y1 * scale };
+  }
+  function hitCrop(p) {
+    const s = cropScreen();
+    const corners = { nw: [s.x0, s.y0], ne: [s.x1, s.y0], sw: [s.x0, s.y1], se: [s.x1, s.y1] };
+    let best = null, bd = 26;
+    for (const k in corners) {
+      const d = Math.hypot(p.x - corners[k][0], p.y - corners[k][1]);
+      if (d < bd) { bd = d; best = k; }
+    }
+    if (best) return best;
+    if (!cropSquareChk.checked) {
+      const E = 18;
+      if (p.x > s.x0 && p.x < s.x1) {
+        if (Math.abs(p.y - s.y0) < E) return 'n';
+        if (Math.abs(p.y - s.y1) < E) return 's';
+      }
+      if (p.y > s.y0 && p.y < s.y1) {
+        if (Math.abs(p.x - s.x0) < E) return 'w';
+        if (Math.abs(p.x - s.x1) < E) return 'e';
+      }
+    }
+    if (p.x > s.x0 && p.x < s.x1 && p.y > s.y0 && p.y < s.y1) return 'move';
+    return null;
+  }
+  function dragCrop(p) {
+    if (!cropDrag) return;
+    const W = work.width, H = work.height;
+    const q = toImg(p);
+    const dx = q.x - cropDrag.start.x, dy = q.y - cropDrag.start.y;
+    const r0 = cropDrag.rect, h = cropDrag.h;
+    let { x0, y0, x1, y1 } = r0;
+    if (h === 'move') {
+      const w = x1 - x0, hh = y1 - y0;
+      x0 = clamp(x0 + dx, 0, W - w);
+      y0 = clamp(y0 + dy, 0, H - hh);
+      x1 = x0 + w;
+      y1 = y0 + hh;
+    } else if (cropSquareChk.checked) {
+      // 正方形：以对角为锚点，取拖动方向上较大的边长
+      const west = h.includes('w'), north = h.includes('n');
+      const ax = west ? r0.x1 : r0.x0, ay = north ? r0.y1 : r0.y0;
+      const cx = (west ? r0.x0 : r0.x1) + dx, cy = (north ? r0.y0 : r0.y1) + dy;
+      let side = Math.max(west ? ax - cx : cx - ax, north ? ay - cy : cy - ay);
+      side = clamp(side, 1, Math.min(west ? ax : W - ax, north ? ay : H - ay));
+      x0 = west ? ax - side : ax;
+      y0 = north ? ay - side : ay;
+      x1 = x0 + side;
+      y1 = y0 + side;
+    } else {
+      if (h.includes('w')) x0 = clamp(r0.x0 + dx, 0, r0.x1 - 1);
+      if (h.includes('e')) x1 = clamp(r0.x1 + dx, r0.x0 + 1, W);
+      if (h.includes('n')) y0 = clamp(r0.y0 + dy, 0, r0.y1 - 1);
+      if (h.includes('s')) y1 = clamp(r0.y1 + dy, r0.y0 + 1, H);
+    }
+    crop = { x0, y0, x1, y1 };
+    updateCropInfo();
+    render();
+  }
+  function drawCropOverlay() {
+    const W = work.width, H = work.height;
+    const c = cropInts();
+    const X = v => tx + v * scale, Y = v => ty + v * scale;
+    const ix0 = X(0), iy0 = Y(0), ix1 = X(W), iy1 = Y(H);
+    const x0 = X(c.x0), y0 = Y(c.y0), x1 = X(c.x1), y1 = Y(c.y1);
+    vctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    vctx.fillRect(ix0, iy0, ix1 - ix0, y0 - iy0);
+    vctx.fillRect(ix0, y1, ix1 - ix0, iy1 - y1);
+    vctx.fillRect(ix0, y0, x0 - ix0, y1 - y0);
+    vctx.fillRect(x1, y0, ix1 - x1, y1 - y0);
+    // 三分线
+    vctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    vctx.lineWidth = 1;
+    vctx.beginPath();
+    for (let k = 1; k < 3; k++) {
+      const gx = x0 + (x1 - x0) * k / 3, gy = y0 + (y1 - y0) * k / 3;
+      vctx.moveTo(gx, y0); vctx.lineTo(gx, y1);
+      vctx.moveTo(x0, gy); vctx.lineTo(x1, gy);
+    }
+    vctx.stroke();
+    vctx.strokeStyle = '#fff';
+    vctx.lineWidth = 1.5;
+    vctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    // 四角 L 形把手 + 四边中点把手
+    const L = Math.min(18, (x1 - x0) / 2, (y1 - y0) / 2);
+    vctx.lineWidth = 4;
+    vctx.lineCap = 'round';
+    vctx.beginPath();
+    for (const [cx, cy, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) {
+      vctx.moveTo(cx, cy + sy * L); vctx.lineTo(cx, cy); vctx.lineTo(cx + sx * L, cy);
+    }
+    if (!cropSquareChk.checked) {
+      const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, m = Math.min(10, (x1 - x0) / 4, (y1 - y0) / 4);
+      vctx.moveTo(mx - m, y0); vctx.lineTo(mx + m, y0);
+      vctx.moveTo(mx - m, y1); vctx.lineTo(mx + m, y1);
+      vctx.moveTo(x0, my - m); vctx.lineTo(x0, my + m);
+      vctx.moveTo(x1, my - m); vctx.lineTo(x1, my + m);
+    }
+    vctx.stroke();
+    vctx.lineCap = 'butt';
   }
   function autoTrim() {
     const W = work.width, H = work.height;
-    const d = wctx.getImageData(0, 0, W, H).data;
+    const d = snapshot().data;
     let minX = W, minY = H, maxX = -1, maxY = -1;
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
@@ -988,63 +1790,71 @@
         }
       }
     }
-    if (maxX < 0) {
-      setHint('没有可裁剪的内容');
-      return;
+    if (maxX < 0) { toast('没有可裁剪的内容'); return; }
+    crop = { x0: minX, y0: minY, x1: maxX + 1, y1: maxY + 1 };
+    if (cropSquareChk.checked) {
+      // 正方形：以内容为中心取能装下内容的最小正方形（受图片尺寸限制）
+      const s = Math.min(Math.max(maxX + 1 - minX, maxY + 1 - minY), W, H);
+      const cx = (minX + maxX + 1) / 2, cy = (minY + maxY + 1) / 2;
+      const x0 = clamp(Math.round(cx - s / 2), 0, W - s), y0 = clamp(Math.round(cy - s / 2), 0, H - s);
+      crop = { x0, y0, x1: x0 + s, y1: y0 + s };
     }
-    setCropInputs(minY, H - 1 - maxY, minX, W - 1 - maxX);
+    updateCropInfo();
     render();
-    setHint('已算出自动裁剪范围，确认后点击"应用裁剪"');
+    toast('已框出内容范围，确认后点「应用裁剪」');
   }
   function applyCrop() {
-    const W = work.width, H = work.height;
-    const c = cropVals();
-    if (c.t + c.b + c.l + c.r === 0) {
-      setHint('未设置裁剪范围');
+    const c = cropInts();
+    if (c.w === work.width && c.h === work.height) { toast('还没有调整裁剪范围'); return; }
+    const part = wctx.getImageData(c.x0, c.y0, c.w, c.h);
+    commit(part, c.x0, c.y0, `已裁剪为 ${c.w} × ${c.h}`);
+  }
+  $('autoTrimBtn').addEventListener('click', autoTrim);
+  $('cropResetBtn').addEventListener('click', () => { resetCrop(); render(); });
+  cropApplyBtn.addEventListener('click', applyCrop);
+  cropSquareChk.addEventListener('change', () => {
+    if (cropSquareChk.checked) makeSquare();
+    updateCropInfo();
+    render();
+  });
+
+  // ---------- 工具切换 ----------
+  function setTool(t, silent) {
+    if (t === tool && PARAM_TOOLS.has(t) && !silent) {
+      // 再点一次当前参数工具：重新开始预览（比如应用描边后再描一层）
+      schedulePreview(0);
       return;
     }
-    const w = W - c.l - c.r, h = H - c.t - c.b;
-    const before = wctx.getImageData(0, 0, W, H);
-    const part = wctx.getImageData(c.l, c.t, w, h);
-    pushUndo(before);
-    work.width = w;
-    work.height = h;
-    wctx.putImageData(part, 0, 0);
-    setCropInputs(0, 0, 0, 0);
-    centerView();
-    render();
-    setHint(`已裁剪为 ${w} × ${h}`);
-  }
-  autoTrimBtn.addEventListener('click', autoTrim);
-  cropBtn.addEventListener('click', applyCrop);
-  Object.values(cropInputs).forEach(el => el.addEventListener('input', render));
-
-  // ---------- 底部标签页 ----------
-  function setTab(t) {
-    tab = t;
-    document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-    paneOutline.hidden = t !== 'outline';
-    paneErode.hidden = t !== 'erode';
-    paneCrop.hidden = t !== 'crop';
-    paneEraser.hidden = t !== 'eraser';
-    clearTimeout(brushTimer);
+    clearPending();
+    cancelStroke();
+    renderPalette(null);
+    tool = t;
+    picking = false;
+    pickBtn.classList.remove('on');
+    document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+    document.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== t; });
+    document.querySelectorAll('[data-info]').forEach(el => { el.textContent = ''; });
     brushPreview.classList.remove('show');
-    if (t === 'crop') setCropInputs(0, 0, 0, 0);
+    view.classList.toggle('grab', t === 'crop' || PARAM_TOOLS.has(t));
+    if (t === 'crop') resetCrop();
+    if (t === 'quant') countDistinct();
+    if (PARAM_TOOLS.has(t)) schedulePreview(0);
     render();
-    const tips = {
-      outline: DEFAULT_HINT,
-      erode: '削边：去掉与透明区相邻的边缘像素，可去掉边缘杂色；点击区域仍可消除',
-      crop: '设置上下左右裁剪范围，红框外为将被去掉的部分（可拖动画面缩放平移）',
-      eraser: '橡皮擦：单指拖动擦除，笔触大小见下方滑块；双指缩放平移，撤销可回退整笔',
-    };
-    setHint(tips[t]);
+    toast(TIPS[t], 3000);
   }
-  document.querySelectorAll('[data-tab]').forEach(btn => {
-    btn.addEventListener('click', () => setTab(btn.dataset.tab));
+  document.querySelectorAll('[data-tool]').forEach(btn => {
+    btn.addEventListener('click', () => setTool(btn.dataset.tool));
   });
 
   // ---------- 导出 ----------
   exportBtn.addEventListener('click', () => {
+    if (pending) {
+      if (confirm(`${TOOL_NAMES[tool]}预览还没应用。\n\n点「确定」先应用再导出；点「取消」回去继续调整。`)) {
+        applyPending();
+      } else {
+        return;
+      }
+    }
     work.toBlob(blob => {
       if (!blob) { alert('导出失败'); return; }
       const url = URL.createObjectURL(blob);
@@ -1059,6 +1869,19 @@
   });
 
   updateResultInfo();
+
+  // 供自动化测试使用的只读状态
+  window.__sticker = {
+    get tool() { return tool; },
+    get history() { return history.length; },
+    get redo() { return redoStack.length; },
+    get pending() { return !!pending; },
+    get size() { return [work.width, work.height]; },
+    get view() { return { tx, ty, scale }; },
+    get crop() { return { ...crop }; },
+    pixel(x, y) { return [...wctx.getImageData(x, y, 1, 1).data]; },
+    colors() { return countDistinct(); },
+  };
 })();
 </script>
 </body>
