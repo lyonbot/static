@@ -24,6 +24,7 @@
     { "name": "字符串比较", "url": "string-diff.html", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Mermaid Playground", "url": "mermaid.html", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Markdown 编辑器", "url": "markdown-editor.html", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "表情包工具", "url": "sticker-maker.html", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "表情包工具", "url": "sticker-maker.html", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "DOM 事件检测", "url": "dom-events.html", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }
