@@ -1,0 +1,1513 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- PWA：所有页面共用，见 AGENTS.md -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('sw.js') })</script>
+<title>WebRTC 媒体 Demo</title>
+<meta name="description" content="抓取摄像头或桌面窗口：切换设备、分辨率和帧率，截图、录像、全屏和画中画，顶部悬停或轻触呼出快捷工具栏">
+<meta name="theme-color" content="#f4f5f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14171d" media="(prefers-color-scheme: dark)">
+<style id="app-css">
+  :root {
+    --bg: #f4f5f8;
+    --fg: #1d2330;
+    --muted: #6b7280;
+    --card: #ffffff;
+    --border: #dde1e8;
+    --soft: #eef1f5;
+    --accent: #3b6fd8;
+    --accent-soft: #e6eefc;
+    --danger: #d92d20;
+    --ring: rgba(59, 111, 216, 0.35);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171d;
+      --fg: #e6e9ef;
+      --muted: #9aa3b2;
+      --card: #1c2028;
+      --border: #2c323d;
+      --soft: #252a35;
+      --accent: #6b9bff;
+      --accent-soft: #1f2c47;
+      --danger: #ff6b5e;
+      --ring: rgba(107, 155, 255, 0.4);
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
+  html.noscroll, html.noscroll body { overflow: hidden; }
+  body {
+    font: 14px/1.5 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    -webkit-tap-highlight-color: transparent;
+    min-height: 100vh;
+  }
+  button, select, input { font: inherit; color: inherit; }
+  button { -webkit-user-select: none; user-select: none; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  svg { display: block; flex: none; }
+
+  /* 顶栏 */
+  .top {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; gap: 8px;
+    padding: calc(8px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+  }
+  .top h1 { font-size: 16px; margin: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .homebtn {
+    display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px;
+    color: var(--fg); text-decoration: none;
+  }
+  .homebtn:hover { background: var(--soft); }
+  .homebtn svg { width: 22px; height: 22px; }
+  .chip { font-size: 12px; padding: 2px 10px; border-radius: 999px; background: var(--soft); color: var(--muted); white-space: nowrap; }
+  .chip.live { background: #1f9d55; color: #fff; }
+  .chip.rec { background: #e5484d; color: #fff; }
+
+  .layout {
+    display: grid; gap: 12px; padding: 12px max(12px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    max-width: 1400px; margin: 0 auto;
+  }
+  @media (min-width: 900px) {
+    .layout { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+    .panel { position: sticky; top: 64px; max-height: calc(100vh - 76px); overflow: auto; padding-bottom: 4px; }
+  }
+  .stage-wrap { min-width: 0; }
+
+  /* 画面区域 */
+  .stage {
+    position: relative; container-type: inline-size;
+    width: 100%; aspect-ratio: var(--ar, 16 / 9); max-height: 72vh;
+    background: #000; color: #fff; border-radius: 14px; overflow: hidden;
+    -webkit-user-select: none; user-select: none; touch-action: manipulation;
+    -webkit-touch-callout: none;
+  }
+  @media (max-width: 600px) { .stage { aspect-ratio: var(--ar, 4 / 3); } }
+  .stage video {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: contain; background: #000;
+    pointer-events: none; /* 点不到 video，就不会被暂停，也不会弹出原生菜单 */
+  }
+  .stage[data-fit="cover"] video { object-fit: cover; }
+  .stage[data-mirror="true"] video { transform: scaleX(-1); }
+  .stage:not([data-state="live"]) video { visibility: hidden; }
+  .stage:fullscreen { border-radius: 0; max-height: none; aspect-ratio: auto; width: 100%; height: 100%; }
+  .stage:-webkit-full-screen { border-radius: 0; max-height: none; aspect-ratio: auto; width: 100%; height: 100%; }
+  .stage.pseudo-fs { position: fixed; inset: 0; z-index: 1000; border-radius: 0; max-height: none; aspect-ratio: auto; width: 100vw; height: 100vh; height: 100dvh; }
+  .stage.in-pip { position: fixed; inset: 0; border-radius: 0; max-height: none; aspect-ratio: auto; width: 100vw; height: 100vh; }
+  .stage.idle-cursor { cursor: none; }
+  body.pip-body { margin: 0; background: #000; overflow: hidden; }
+
+  /* 未开始时的来源选择 */
+  .picker {
+    position: absolute; inset: 0; display: flex; flex-wrap: wrap; align-content: center; justify-content: center;
+    gap: 12px; padding: 16px;
+    background: radial-gradient(circle at 30% 20%, #26324a 0, #0d0f14 70%);
+  }
+  .stage[data-state="live"] .picker { display: none; }
+  .pick {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    width: 150px; padding: 16px 12px; border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .08);
+    color: #fff; cursor: pointer; transition: background .15s, transform .15s;
+  }
+  .pick:hover:not(:disabled) { background: rgba(255, 255, 255, .15); transform: translateY(-2px); }
+  .pick:disabled { opacity: .4; cursor: not-allowed; }
+  .pick svg { width: 32px; height: 32px; margin-bottom: 2px; }
+  .pick b { font-size: 15px; font-weight: 600; }
+  .pick small { font-size: 11px; opacity: .6; font-family: var(--mono); }
+  .picker-note { flex-basis: 100%; margin: 0; text-align: center; font-size: 12px; line-height: 1.5; opacity: .8; }
+  .picker-note.err { color: #ffb4a8; opacity: 1; }
+  @container (max-width: 420px) {
+    .pick { width: 128px; padding: 10px 8px; }
+    .pick svg { width: 26px; height: 26px; }
+    .picker { gap: 8px; padding: 10px; }
+  }
+
+  /* 顶部工具栏：鼠标移到顶部 / 轻触顶部出现 */
+  .bar {
+    position: absolute; top: 0; left: 0; right: 0; z-index: 5;
+    display: flex; gap: 2px;
+    padding: 6px 8px 20px;
+    background: linear-gradient(rgba(0, 0, 0, .78), rgba(0, 0, 0, .5) 62%, transparent);
+    transform: translateY(-100%); opacity: 0; pointer-events: none;
+    transition: transform .18s ease, opacity .18s ease;
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .bar::-webkit-scrollbar { display: none; }
+  .bar::before, .bar::after { content: ""; margin: auto; } /* 放得下时居中，放不下时可横向滚动 */
+  .stage.bar-on .bar { transform: none; opacity: 1; pointer-events: auto; }
+  .stage.pseudo-fs .bar, .stage:fullscreen .bar {
+    padding-top: calc(6px + env(safe-area-inset-top));
+    padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right));
+  }
+  .tb {
+    flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    min-width: 54px; padding: 6px 6px 4px; border: 0; border-radius: 10px;
+    background: transparent; color: #fff; cursor: pointer;
+  }
+  .tb:hover { background: rgba(255, 255, 255, .14); }
+  .tb:active { background: rgba(255, 255, 255, .26); }
+  .tb svg { width: 22px; height: 22px; }
+  .tb small { font-size: 11px; line-height: 1.25; white-space: nowrap; opacity: .92; }
+  .tb[aria-pressed="true"] { background: rgba(255, 255, 255, .2); }
+  .tb.danger { color: #ff9b91; }
+  .tb.recording { color: #ff6464; }
+  @container (max-width: 400px) {
+    .tb { min-width: 44px; padding: 5px 4px 3px; }
+    .tb svg { width: 20px; height: 20px; }
+    .tb small { font-size: 10px; }
+  }
+  .handle {
+    position: absolute; top: 6px; left: 50%; width: 40px; height: 4px; margin-left: -20px;
+    border-radius: 2px; background: #fff; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 4;
+  }
+  @media (pointer: coarse) {
+    .stage[data-state="live"]:not(.bar-on) .handle { opacity: .45; }
+  }
+  .hint {
+    position: absolute; top: 18px; left: 50%; transform: translateX(-50%); z-index: 4;
+    padding: 4px 12px; border-radius: 999px; background: rgba(0, 0, 0, .6);
+    font-size: 12px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .3s;
+  }
+  .stage.hint-on:not(.bar-on) .hint { opacity: 1; }
+  .recbadge {
+    position: absolute; left: 10px; bottom: 10px; z-index: 4;
+    display: flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 999px;
+    background: rgba(0, 0, 0, .6); font-size: 12px; font-variant-numeric: tabular-nums;
+  }
+  .recbadge i { width: 8px; height: 8px; border-radius: 50%; background: #ff4d4d; animation: blink 1s steps(2, start) infinite; }
+  @keyframes blink { to { visibility: hidden; } }
+  .toasts {
+    position: absolute; left: 0; right: 0; bottom: 12px; z-index: 6;
+    display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none;
+  }
+  .toast {
+    pointer-events: auto; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px);
+    padding: 6px 8px 6px 10px; border-radius: 12px; background: rgba(22, 24, 30, .88); color: #fff;
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    font-size: 13px; box-shadow: 0 4px 16px rgba(0, 0, 0, .35); animation: rise .2s ease;
+  }
+  .toast img, .toast video { height: 40px; max-width: 72px; border-radius: 6px; object-fit: cover; background: #000; }
+  .toast span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .toast button {
+    display: flex; align-items: center; gap: 4px; flex: none; border: 0; border-radius: 8px;
+    padding: 5px 8px; background: rgba(255, 255, 255, .14); color: #fff; font-size: 12px; cursor: pointer;
+  }
+  .toast button:hover { background: rgba(255, 255, 255, .24); }
+  .toast button svg { width: 14px; height: 14px; }
+  @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
+  .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 3; }
+  .flash.go { animation: flash .35s ease-out; }
+  @keyframes flash { 0% { opacity: .75; } 100% { opacity: 0; } }
+
+  /* 画中画时留在页面上的占位 */
+  .pip-holder {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    width: 100%; aspect-ratio: var(--ar, 16 / 9); max-height: 72vh; border-radius: 14px;
+    background: repeating-linear-gradient(135deg, var(--soft) 0 12px, transparent 12px 24px), var(--card);
+    border: 1px dashed var(--border); color: var(--muted); text-align: center; padding: 16px;
+  }
+  .pip-holder svg { width: 40px; height: 40px; }
+
+  /* 画面下方的快捷按钮（普通视图） */
+  .quick { display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; scrollbar-width: none; }
+  .quick::-webkit-scrollbar { display: none; }
+  .qb {
+    flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    min-width: 62px; padding: 8px 8px 6px; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--card); cursor: pointer;
+  }
+  .qb:hover { background: var(--soft); }
+  .qb svg { width: 20px; height: 20px; }
+  .qb small { font-size: 12px; white-space: nowrap; }
+  .qb.danger { color: var(--danger); }
+  .qb.recording { color: #fff; background: #e5484d; border-color: transparent; }
+  .qb[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+
+  /* 右侧 / 下方面板 */
+  .panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; }
+  .card h2 {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--muted);
+  }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 11px; background: var(--soft); }
+  .seg button {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 8px 6px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; white-space: nowrap;
+  }
+  .seg button svg { width: 18px; height: 18px; }
+  .seg button[aria-pressed="true"] { background: var(--card); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .14); }
+  .seg button:disabled { opacity: .45; cursor: not-allowed; }
+  .row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .row > .lbl { width: 76px; flex: none; color: var(--muted); font-size: 13px; }
+  select {
+    flex: 1; min-width: 0; padding: 7px 10px; border-radius: 9px;
+    border: 1px solid var(--border); background: var(--card);
+  }
+  .toggles { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+  .tog {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+    border: 1px solid var(--border); border-radius: 999px; font-size: 13px; cursor: pointer;
+  }
+  .tog input { margin: 0; accent-color: var(--accent); }
+  .tog:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+  .tip { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+  .actions { display: flex; gap: 8px; margin-top: 12px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); cursor: pointer;
+  }
+  .btn:hover { background: var(--soft); }
+  .btn.primary { flex: 1; background: var(--accent); border-color: transparent; color: #fff; }
+  .btn.primary:hover { filter: brightness(1.06); }
+  .btn.danger { color: var(--danger); }
+  .btn svg { width: 16px; height: 16px; }
+  .link { border: 0; background: none; padding: 0 0 0 10px; color: var(--accent); cursor: pointer; font-size: 13px; font-weight: 500; }
+  .link:disabled { color: var(--muted); opacity: .5; cursor: default; }
+  .meter { flex: 1; height: 8px; border-radius: 4px; background: var(--soft); overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #22c55e, #eab308 70%, #ef4444); transition: width .08s linear; }
+  .stats { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
+  .stats dt { color: var(--muted); }
+  .stats dd { margin: 0; font-variant-numeric: tabular-nums; word-break: break-word; }
+  details { margin-top: 10px; font-size: 13px; }
+  summary { cursor: pointer; color: var(--muted); }
+  details pre {
+    margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--soft);
+    font: 12px/1.45 var(--mono); overflow: auto; max-height: 260px; white-space: pre;
+  }
+  .keys { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }
+  kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--soft); color: var(--fg); }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+  .gitem {
+    position: relative; aspect-ratio: 1; padding: 0; overflow: hidden; cursor: pointer;
+    border-radius: 10px; border: 1px solid var(--border); background: #000;
+  }
+  .gitem img, .gitem video { width: 100%; height: 100%; object-fit: cover; pointer-events: none; display: block; }
+  .gitem span { position: absolute; left: 4px; bottom: 4px; padding: 0 6px; border-radius: 6px; background: rgba(0, 0, 0, .62); color: #fff; font-size: 11px; }
+  .empty { margin: 0; font-size: 13px; color: var(--muted); }
+
+  dialog {
+    border: 0; padding: 0; border-radius: 16px; background: var(--card); color: var(--fg);
+    width: min(920px, calc(100vw - 24px)); max-height: calc(100vh - 24px);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .45);
+  }
+  dialog::backdrop { background: rgba(0, 0, 0, .6); }
+  .viewer { display: flex; flex-direction: column; max-height: calc(100vh - 24px); }
+  .viewer .media { background: #000; display: grid; place-items: center; min-height: 160px; overflow: hidden; }
+  .viewer .media img, .viewer .media video { max-width: 100%; max-height: calc(100vh - 170px); display: block; }
+  .viewer .meta { padding: 10px 14px 0; font-size: 13px; color: var(--muted); word-break: break-all; }
+  .viewer .acts { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px 14px; }
+  .viewer .acts .spacer { flex: 1; }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="homebtn" href="./" aria-label="返回首页" title="返回首页"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></a>
+  <h1>WebRTC 媒体 Demo</h1>
+  <span class="chip" id="chip">未开始</span>
+</header>
+
+<main class="layout">
+  <section class="stage-wrap" id="stageWrap">
+    <div class="stage" id="stage" data-state="idle" tabindex="-1">
+      <video id="video" autoplay muted playsinline disableremoteplayback></video>
+      <div class="picker" id="picker">
+        <button class="pick" type="button" data-start="camera"><span data-icon="camera"></span><b>摄像头</b><small>getUserMedia</small></button>
+        <button class="pick" type="button" data-start="screen" id="pickScreen"><span data-icon="monitor"></span><b>屏幕 / 窗口</b><small>getDisplayMedia</small></button>
+        <p class="picker-note" id="pickerNote"></p>
+      </div>
+      <div class="handle"></div>
+      <div class="hint" id="hint"></div>
+      <div class="bar" id="bar" role="toolbar" aria-label="画面工具栏"></div>
+      <div class="recbadge" id="recBadge" hidden><i></i><span id="recTime">00:00</span></div>
+      <div class="flash" id="flash"></div>
+      <div class="toasts" id="toasts" aria-live="polite"></div>
+    </div>
+    <div class="pip-holder" id="pipHolder" hidden>
+      <span data-icon="pip"></span>
+      <div>画面正在画中画窗口里显示</div>
+      <button class="btn" type="button" data-act="back"><span data-icon="back"></span>放回页面</button>
+    </div>
+    <div class="quick" id="quick" hidden></div>
+  </section>
+
+  <aside class="panel">
+    <section class="card">
+      <h2>来源</h2>
+      <div class="seg" id="srcSeg">
+        <button type="button" data-src="camera"><span data-icon="camera"></span>摄像头</button>
+        <button type="button" data-src="screen"><span data-icon="monitor"></span>屏幕 / 窗口</button>
+      </div>
+
+      <div id="camOpts">
+        <div class="row"><label class="lbl" for="camSel">摄像头</label><select id="camSel"></select></div>
+        <div class="row"><label class="lbl" for="camRes">分辨率</label><select id="camRes" data-res></select></div>
+        <div class="row"><label class="lbl" for="camFps">帧率</label><select id="camFps" data-fps></select></div>
+        <div class="row"><span class="lbl">声音</span><div class="toggles"><label class="tog"><input type="checkbox" id="camMic">同时采集麦克风</label></div></div>
+      </div>
+
+      <div id="scrOpts" hidden>
+        <div class="row"><label class="lbl" for="surface">优先类型</label>
+          <select id="surface">
+            <option value="">不限</option>
+            <option value="monitor">整个屏幕</option>
+            <option value="window">窗口</option>
+            <option value="browser">浏览器标签页</option>
+          </select></div>
+        <div class="row"><label class="lbl" for="scrRes">分辨率上限</label><select id="scrRes" data-res></select></div>
+        <div class="row"><label class="lbl" for="scrFps">帧率</label><select id="scrFps" data-fps></select></div>
+        <div class="row"><label class="lbl" for="cursor">鼠标指针</label>
+          <select id="cursor">
+            <option value="always">显示</option>
+            <option value="motion">移动时显示</option>
+            <option value="never">不显示</option>
+          </select></div>
+        <div class="row"><span class="lbl">声音</span><div class="toggles">
+          <label class="tog"><input type="checkbox" id="scrAudio">系统 / 标签页声音</label>
+          <label class="tog"><input type="checkbox" id="scrMic">麦克风</label>
+        </div></div>
+        <p class="tip" id="scrTip">桌面版 Chrome、Edge、Firefox、Safari 可以抓取屏幕和窗口；手机浏览器一般不支持。系统声音在 Windows / ChromeOS 上可用，macOS 上通常只能带标签页的声音。</p>
+      </div>
+
+      <div class="row" id="micRow" hidden><label class="lbl" for="micSel">麦克风</label><select id="micSel"></select></div>
+
+      <div class="actions">
+        <button class="btn primary" type="button" id="startBtn">开始</button>
+        <button class="btn danger" type="button" id="stopBtn" hidden><span data-icon="stop"></span>停止</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>显示</h2>
+      <div class="toggles">
+        <label class="tog"><input type="checkbox" id="optMirror">镜像</label>
+        <label class="tog"><input type="checkbox" id="optCover">填满画面（裁掉黑边）</label>
+        <label class="tog"><input type="checkbox" id="optMonitor">播放声音（小心回声）</label>
+      </div>
+      <div class="row"><span class="lbl">音量</span><div class="meter"><i id="meter"></i></div></div>
+    </section>
+
+    <section class="card">
+      <h2>信息</h2>
+      <dl class="stats" id="stats"></dl>
+      <details id="detSettings"><summary>视频轨道设置 getSettings()</summary><pre id="preSettings"></pre></details>
+      <details id="detCaps"><summary>设备能力 getCapabilities()</summary><pre id="preCaps"></pre></details>
+      <details>
+        <summary>操作方式</summary>
+        <ul class="keys">
+          <li>鼠标移到画面顶部，或手指轻触画面上部，显示工具栏；轻触下部收起。</li>
+          <li>双击画面切换全屏。画面本身点了不会暂停。</li>
+          <li><kbd>S</kbd> 截图 · <kbd>R</kbd> 录制 · <kbd>F</kbd> 全屏 · <kbd>P</kbd> 画中画 · <kbd>M</kbd> 镜像 · <kbd>Esc</kbd> 返回</li>
+          <li>画中画优先用「文档画中画」（Chrome / Edge 桌面版），窗口里一样有顶部工具栏；不支持时退回普通视频画中画。</li>
+        </ul>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>截图与录像<span><button class="link" type="button" id="dlAll" disabled>全部下载</button><button class="link" type="button" id="clearAll" disabled>清空</button></span></h2>
+      <div class="gallery" id="gallery"></div>
+      <p class="empty" id="galEmpty">还没有截图或录像。只保存在这个页面里，刷新后就没了，记得下载。</p>
+    </section>
+  </aside>
+</main>
+
+<dialog id="viewer">
+  <div class="viewer">
+    <div class="media" id="viewerMedia"></div>
+    <div class="meta" id="viewerMeta"></div>
+    <div class="acts">
+      <button class="btn" type="button" data-vact="download"><span data-icon="download"></span>下载</button>
+      <button class="btn" type="button" data-vact="copy"><span data-icon="copy"></span>复制</button>
+      <button class="btn" type="button" data-vact="share"><span data-icon="share"></span>分享</button>
+      <button class="btn danger" type="button" data-vact="delete"><span data-icon="trash"></span>删除</button>
+      <span class="spacer"></span>
+      <button class="btn" type="button" data-vact="close">关闭</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------- 图标 ----------
+  var ICON = {
+    back: '<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
+    camera: '<rect x="2" y="6" width="13" height="12" rx="2.5"/><path d="m15 10.5 6-3.5v10l-6-3.5"/>',
+    monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    shot: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
+    rec: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>',
+    recStop: '<circle cx="12" cy="12" r="8.5"/><rect x="8.5" y="8.5" width="7" height="7" rx="1.2" fill="currentColor" stroke="none"/>',
+    flip: '<path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/>',
+    mirror: '<path d="M12 3v18" stroke-dasharray="2 2.5"/><path d="M9 7 3 17h6z"/><path d="m15 7 6 10h-6z"/>',
+    fit: '<path d="M3 9V5a2 2 0 0 1 2-2h4"/><path d="M15 3h4a2 2 0 0 1 2 2v4"/><path d="M21 15v4a2 2 0 0 1-2 2h-4"/><path d="M9 21H5a2 2 0 0 1-2-2v-4"/><rect x="7" y="7" width="10" height="10" rx="1"/>',
+    vol: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>',
+    mute: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 6"/><path d="m21 9-5 6"/>',
+    pip: '<rect x="2" y="4" width="20" height="16" rx="2"/><rect x="11.5" y="11.5" width="7.5" height="5.5" rx="1" fill="currentColor" stroke="none"/>',
+    fs: '<path d="M3 8V3h5"/><path d="M16 3h5v5"/><path d="M21 16v5h-5"/><path d="M8 21H3v-5"/>',
+    fsExit: '<path d="M8 3v5H3"/><path d="M21 8h-5V3"/><path d="M16 21v-5h5"/><path d="M3 16h5v5"/>',
+    stop: '<rect x="5" y="5" width="14" height="14" rx="2.5"/>',
+    download: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
+    copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+    share: '<path d="M4 12v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v14"/>',
+    trash: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m6 6 1 15h10l1-15"/>',
+    swap: '<path d="M4 7h13"/><path d="m14 4 3 3-3 3"/><path d="M20 17H7"/><path d="m10 14-3 3 3 3"/>'
+  };
+  function svg(name) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON[name] || '') + '</svg>';
+  }
+  function fillIcons(root) {
+    root.querySelectorAll('[data-icon]').forEach(function (el) { el.outerHTML = svg(el.getAttribute('data-icon')); });
+  }
+
+  // ---------- 能力检测 ----------
+  var md = navigator.mediaDevices;
+  var canCam = !!(md && md.getUserMedia);
+  var canScreen = !!(md && md.getDisplayMedia);
+  var canDocPip = 'documentPictureInPicture' in window;
+  var canVidPip = !!document.pictureInPictureEnabled;
+  var canRec = typeof MediaRecorder !== 'undefined';
+  var coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+
+  // ---------- 设置（存在 localStorage） ----------
+  var KEY = 'webrtc-media:v1';
+  var DEF = {
+    src: 'camera', camId: '', micId: '', facing: 'environment', camRes: 'auto', camFps: '0', camMic: false,
+    surface: '', scrRes: 'auto', scrFps: '0', cursor: 'always', scrAudio: true, scrMic: false,
+    mirror: false, fit: 'contain'
+  };
+  var S = Object.assign({}, DEF, (function () { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })());
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 隐私模式等 */ } }
+
+  var RES = { auto: null, '480': [640, 480], '720': [1280, 720], '1080': [1920, 1080], '1440': [2560, 1440], '2160': [3840, 2160] };
+  var RES_LABEL = { auto: '自动', '480': '640×480', '720': '1280×720（720p）', '1080': '1920×1080（1080p）', '1440': '2560×1440（2K）', '2160': '3840×2160（4K）' };
+  var FPS = ['0', '5', '15', '24', '30', '60'];
+
+  // ---------- 运行状态 ----------
+  var st = {
+    kind: null,         // 'camera' | 'screen'
+    stream: null,       // getUserMedia / getDisplayMedia 拿到的流
+    extra: [],          // 屏幕模式额外开的麦克风流
+    audios: [],         // 全部音轨
+    recStream: null,    // 录像用的流（多路音频会先混成一路）
+    actx: null, analyser: null, srcNodes: [], mixDest: null,
+    rec: null, recStart: 0, recTimer: 0,
+    wake: null, noSleep: null,
+    pip: null, pipWin: null, // 'doc' | 'video'
+    pseudo: false,
+    monitor: false,
+    cams: [], mics: [],
+    frames: 0, fps: 0, frameGen: 0,
+    media: [],
+    starting: false
+  };
+
+  var $ = function (s) { return document.querySelector(s); };
+  var stage = $('#stage'), video = $('#video'), bar = $('#bar'), quick = $('#quick'), stageWrap = $('#stageWrap');
+  var holder = $('#pipHolder'), toastsEl = $('#toasts'), hintEl = $('#hint');
+  // 这些元素在 stage 里，画中画时会搬到另一个窗口，document.querySelector 就找不到了，所以先存下来
+  var flashEl = $('#flash'), recBadgeEl = $('#recBadge'), recTimeEl = $('#recTime'), noteEl = $('#pickerNote');
+  var pickScreenEl = $('#pickScreen'), pickCamEl = $('[data-start="camera"]');
+
+  fillIcons(document);
+
+  // ---------- 工具栏按钮 ----------
+  var ACTS = {
+    back:   { label: '返回', icon: 'back', title: '退出全屏 / 画中画 (Esc)' },
+    shot:   { label: '截图', icon: 'shot', title: '截图 (S)' },
+    rec:    { label: '录制', icon: 'rec', title: '录制 (R)' },
+    flip:   { label: '切换镜头', icon: 'flip', title: '切换摄像头' },
+    repick: { label: '换窗口', icon: 'swap', title: '重新选择要共享的屏幕或窗口' },
+    mirror: { label: '镜像', icon: 'mirror', title: '左右镜像 (M)' },
+    fit:    { label: '填满', icon: 'fit', title: '填满 / 完整显示' },
+    audio:  { label: '播放声音', icon: 'mute', title: '在本机播放采集到的声音' },
+    pip:    { label: '画中画', icon: 'pip', title: '画中画 (P)' },
+    fs:     { label: '全屏', icon: 'fs', title: '全屏 (F)' },
+    stop:   { label: '停止', icon: 'stop', title: '停止采集', danger: true }
+  };
+  var BAR_ORDER = ['back', 'shot', 'rec', 'flip', 'repick', 'mirror', 'fit', 'audio', 'pip', 'fs', 'stop'];
+  var QUICK_ORDER = ['back', 'shot', 'rec', 'flip', 'repick', 'pip', 'fs', 'stop'];
+
+  function makeButtons(host, order, cls) {
+    host.innerHTML = order.map(function (k) {
+      var a = ACTS[k];
+      return '<button type="button" class="' + cls + (a.danger ? ' danger' : '') + '" data-act="' + k + '" title="' + a.title + '">' +
+        svg(a.icon) + '<small>' + a.label + '</small></button>';
+    }).join('');
+  }
+  makeButtons(bar, BAR_ORDER, 'tb');
+  makeButtons(quick, QUICK_ORDER, 'qb');
+
+  function setBtn(k, o) {
+    // stage 可能在画中画窗口里，所以从 stage 和 quick 里找，不用 document
+    var list = [].slice.call(stage.querySelectorAll('[data-act="' + k + '"]')).concat([].slice.call(quick.querySelectorAll('[data-act="' + k + '"]')));
+    list.forEach(function (b) {
+      if ('show' in o) b.hidden = !o.show;
+      if (o.label) b.querySelector('small').textContent = o.label;
+      if (o.icon) { var old = b.querySelector('svg'); var t = document.createElement('span'); old.replaceWith(t); t.outerHTML = svg(o.icon); }
+      if ('pressed' in o) { if (o.pressed === null) b.removeAttribute('aria-pressed'); else b.setAttribute('aria-pressed', String(o.pressed)); }
+      if ('cls' in o) { b.classList.toggle('recording', !!o.cls); }
+    });
+  }
+  // 按钮放在 stage 里，画中画窗口里也是同一批元素；所以在 stage 上委托
+  function onActClick(e) {
+    var b = e.target.closest && e.target.closest('[data-act]');
+    if (!b) return;
+    e.preventDefault();
+    run(b.getAttribute('data-act'));
+  }
+  stage.addEventListener('click', onActClick);
+  quick.addEventListener('click', onActClick);
+  holder.addEventListener('click', onActClick);
+
+  function run(act) {
+    var f = {
+      back: exitViews, shot: shot, rec: toggleRec, flip: flip, repick: function () { return startScreen(); },
+      mirror: toggleMirror, fit: toggleFit, audio: toggleMonitor, pip: togglePip, fs: toggleFs, stop: function () { stopAll(''); }
+    }[act];
+    if (!f) return;
+    try {
+      var p = f();
+      if (p && p.catch) p.catch(function (err) { toast(errText(err, act === 'repick' ? 'screen' : st.kind)); });
+    } catch (err) { toast(errText(err, st.kind)); }
+  }
+
+  // ---------- 错误文案 ----------
+  function errText(e, kind) {
+    var n = e && e.name;
+    if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError') {
+      return kind === 'screen'
+        ? '没有开始共享：选择框被取消了，或者系统不允许浏览器录屏（macOS 在「系统设置 › 隐私与安全性 › 屏幕与系统录音」里允许浏览器）'
+        : '没有拿到权限：在地址栏左边的网站设置里允许摄像头 / 麦克风，或检查系统的隐私设置';
+    }
+    if (n === 'NotFoundError' || n === 'DevicesNotFoundError') return '找不到可用的设备';
+    if (n === 'NotReadableError' || n === 'TrackStartError') return '设备被别的程序占用，或系统拒绝访问';
+    if (n === 'OverconstrainedError') return '设备不支持所选的分辨率或帧率，换个设置试试';
+    if (n === 'AbortError') return '操作被中断了，再试一次';
+    if (n === 'InvalidStateError') return '现在不能这样做：' + (e.message || n);
+    return (e && e.message) || String(e);
+  }
+
+  // ---------- 开始 / 停止 ----------
+  function camConstraints() {
+    var v = {};
+    if (S.camId) v.deviceId = { exact: S.camId };
+    else v.facingMode = { ideal: S.facing };
+    var r = RES[S.camRes];
+    if (r) { v.width = { ideal: r[0] }; v.height = { ideal: r[1] }; }
+    if (+S.camFps) v.frameRate = { ideal: +S.camFps };
+    return { video: v, audio: S.camMic ? micConstraint() : false };
+  }
+  function micConstraint() { return S.micId ? { deviceId: { exact: S.micId } } : true; }
+
+  async function startCamera() {
+    if (!canCam) throw new Error(window.isSecureContext === false ? '需要用 HTTPS（或 localhost）打开才能使用摄像头' : '这个浏览器不支持 getUserMedia');
+    if (st.starting) return;
+    st.starting = true;
+    try {
+      // 手机上很多机型不能同时打开两个摄像头，所以先停掉旧的
+      stopStream();
+      var s;
+      try { s = await md.getUserMedia(camConstraints()); }
+      catch (e) {
+        if ((e.name === 'OverconstrainedError' || e.name === 'NotFoundError') && (S.camId || S.micId)) {
+          // 记住的设备可能已拔掉：放宽后再试一次
+          S.camId = ''; S.micId = ''; save();
+          s = await md.getUserMedia(camConstraints());
+        } else throw e;
+      }
+      S.src = 'camera'; save();
+      attach('camera', s, []);
+      refreshDevices();
+    } catch (e) {
+      stopAll(errText(e, 'camera'), true);
+      throw e;
+    } finally { st.starting = false; }
+  }
+
+  async function startScreen() {
+    if (!canScreen) throw new Error(window.isSecureContext === false ? '需要用 HTTPS（或 localhost）打开才能共享屏幕' : '这个浏览器不支持抓取屏幕（手机浏览器一般都不支持）');
+    if (st.starting) return;
+    st.starting = true;
+    try {
+      var v = {};
+      var r = RES[S.scrRes];
+      if (r) { v.width = { max: r[0] }; v.height = { max: r[1] }; }
+      if (+S.scrFps) v.frameRate = { ideal: +S.scrFps, max: +S.scrFps };
+      if (S.surface) v.displaySurface = S.surface;
+      if (S.cursor) v.cursor = S.cursor;
+      var opts = {
+        video: Object.keys(v).length ? v : true,
+        audio: S.scrAudio ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false,
+        selfBrowserSurface: 'exclude',
+        surfaceSwitching: 'include',
+        systemAudio: S.scrAudio ? 'include' : 'exclude'
+      };
+      var s;
+      try { s = await md.getDisplayMedia(opts); }
+      catch (e) {
+        // 老浏览器不认识的参数会抛 TypeError，退回最简单的写法
+        if (e.name === 'TypeError') s = await md.getDisplayMedia({ video: true, audio: !!S.scrAudio });
+        else throw e;
+      }
+      var extras = [];
+      if (S.scrMic && canCam) {
+        try { extras.push(await md.getUserMedia({ audio: micConstraint() })); }
+        catch (e) { toast('麦克风没打开：' + errText(e, 'camera')); }
+      }
+      stopStream();
+      S.src = 'screen'; save();
+      attach('screen', s, extras);
+      if (S.scrMic) refreshDevices();
+    } catch (e) {
+      // 已经在共享时重新选择被取消：保持原来的画面
+      if (!st.stream) stopAll(errText(e, 'screen'), true);
+      throw e;
+    } finally { st.starting = false; }
+  }
+
+  function attach(kind, stream, extras) {
+    st.kind = kind; st.stream = stream; st.extra = extras;
+    st.audios = allTracks([stream].concat(extras), 'audio');
+    allTracks([stream].concat(extras)).forEach(function (t) { t.addEventListener('ended', onTrackEnded); });
+    setupAudio();
+    video.srcObject = stream;
+    video.muted = !st.monitor;
+    safePlay();
+    note('');
+    startFrameCounter();
+    acquireWake();
+    sync();
+    setAspect();
+    showBar(2600);
+    if (!localStorage.getItem(KEY + ':hinted') || coarse) {
+      stage.classList.add('hint-on');
+      setTimeout(function () { stage.classList.remove('hint-on'); }, 3200);
+      try { localStorage.setItem(KEY + ':hinted', '1'); } catch (e) { /* ignore */ }
+    }
+  }
+
+  function allTracks(streams, kind) {
+    var out = [];
+    streams.forEach(function (s) {
+      if (s) out.push.apply(out, kind === 'audio' ? s.getAudioTracks() : s.getTracks());
+    });
+    return out;
+  }
+
+  function onTrackEnded(e) {
+    if (!st.stream) return;
+    var t = e.target;
+    if (t.kind === 'video' && st.stream.getVideoTracks().indexOf(t) >= 0) {
+      stopAll(st.kind === 'screen' ? '共享已结束' : '摄像头已断开');
+    } else if (t.kind === 'audio') {
+      st.audios = st.audios.filter(function (a) { return a.readyState === 'live'; });
+      setupAudio();
+      sync();
+    }
+  }
+
+  function stopStream() {
+    if (st.rec) stopRecording(''); // 录像会在 onstop 里保存并提示
+    [st.stream].concat(st.extra).forEach(function (s) {
+      if (!s) return;
+      s.getTracks().forEach(function (t) { t.removeEventListener('ended', onTrackEnded); t.stop(); });
+    });
+    st.stream = null; st.extra = []; st.kind = null; st.audios = [];
+    st.frameGen++;
+    teardownAudio();
+    try { video.srcObject = null; } catch (e) { /* ignore */ }
+  }
+
+  function stopAll(msg, isErr) {
+    stopStream();
+    exitViews();
+    releaseWake();
+    stage.style.removeProperty('--ar'); holder.style.removeProperty('--ar');
+    stage.classList.remove('bar-on', 'hint-on', 'idle-cursor');
+    note(msg || '', isErr);
+    sync();
+  }
+
+  function note(msg, isErr) {
+    var el = noteEl;
+    var base = [];
+    if (window.isSecureContext === false) base.push('需要 HTTPS 或 localhost 才能使用。');
+    else if (!canScreen) base.push('这个浏览器不支持抓取屏幕和窗口，只能用摄像头（手机浏览器一般都这样）。');
+    el.textContent = msg || base.join('');
+    el.classList.toggle('err', !!(msg && isErr));
+  }
+
+  // ---------- 不让 video 暂停 ----------
+  function safePlay() {
+    try { var p = video.play(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* ignore */ }
+  }
+  video.addEventListener('pause', function () { if (st.stream) safePlay(); });
+  video.addEventListener('loadedmetadata', setAspect);
+  video.addEventListener('resize', setAspect);
+  if ('mediaSession' in navigator) {
+    // 画中画窗口里的暂停键交给这里，什么也不做
+    ['pause', 'stop'].forEach(function (a) { try { navigator.mediaSession.setActionHandler(a, function () { safePlay(); }); } catch (e) { /* 不支持的 action */ } });
+    try { navigator.mediaSession.setActionHandler('play', safePlay); } catch (e) { /* ignore */ }
+  }
+
+  function setAspect() {
+    var w = video.videoWidth, h = video.videoHeight;
+    if (!w || !h) return;
+    stage.style.setProperty('--ar', w + ' / ' + h);
+    holder.style.setProperty('--ar', w + ' / ' + h);
+    updateStats();
+  }
+
+  // ---------- 音频：音量表 + 混音 ----------
+  function setupAudio() {
+    teardownAudio();
+    var vids = st.stream ? st.stream.getVideoTracks() : [];
+    var tracks = st.audios.filter(function (t) { return t.readyState !== 'ended'; });
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!tracks.length || !AC) {
+      st.recStream = st.stream ? new MediaStream(vids.concat(tracks.slice(0, 1))) : null;
+      return;
+    }
+    try {
+      if (!st.actx || st.actx.state === 'closed') st.actx = new AC();
+      if (st.actx.resume) st.actx.resume().catch(function () {});
+      var an = st.actx.createAnalyser(); an.fftSize = 1024;
+      var nodes = tracks.map(function (t) {
+        var n = st.actx.createMediaStreamSource(new MediaStream([t])); n.connect(an); return n;
+      });
+      var recAudio = tracks[0];
+      if (tracks.length > 1 && st.actx.createMediaStreamDestination) {
+        // MediaRecorder 只录一路音频，所以把系统声音和麦克风混在一起
+        var d = st.actx.createMediaStreamDestination();
+        nodes.forEach(function (n) { n.connect(d); });
+        recAudio = d.stream.getAudioTracks()[0];
+        st.mixDest = d;
+      }
+      st.srcNodes = nodes; st.analyser = an;
+      st.recStream = new MediaStream(vids.concat([recAudio]));
+      meterLoop();
+    } catch (e) {
+      st.recStream = new MediaStream(vids.concat(tracks.slice(0, 1)));
+    }
+  }
+  function teardownAudio() {
+    st.srcNodes.forEach(function (n) { try { n.disconnect(); } catch (e) { /* ignore */ } });
+    st.srcNodes = []; st.analyser = null; st.mixDest = null; st.recStream = null;
+    $('#meter').style.width = '0';
+  }
+  var meterBuf = null;
+  function meterLoop() {
+    var an = st.analyser;
+    if (!an) return;
+    if (!meterBuf || meterBuf.length !== an.fftSize) meterBuf = new Uint8Array(an.fftSize);
+    an.getByteTimeDomainData(meterBuf);
+    var sum = 0;
+    for (var i = 0; i < meterBuf.length; i++) { var x = (meterBuf[i] - 128) / 128; sum += x * x; }
+    var rms = Math.sqrt(sum / meterBuf.length);
+    var db = 20 * Math.log10(rms || 1e-6);
+    $('#meter').style.width = Math.max(0, Math.min(100, (db + 60) / 60 * 100)) + '%';
+    requestAnimationFrame(function () { if (st.analyser === an) meterLoop(); });
+  }
+
+  // ---------- 屏幕常亮 ----------
+  async function acquireWake() {
+    if (st.wake || !st.stream) return;
+    try {
+      if ('wakeLock' in navigator) {
+        st.wake = await navigator.wakeLock.request('screen');
+        st.wake.addEventListener('release', function () { st.wake = null; });
+        return;
+      }
+    } catch (e) { /* 页面不可见时会失败，回来再申请 */ return; }
+    try {
+      if (!st.noSleep) { var m = await import('https://esm.sh/nosleep.js@0.12.0'); st.noSleep = new m.default(); }
+      st.noSleep.enable();
+    } catch (e) { /* 没办法就算了 */ }
+  }
+  function releaseWake() {
+    if (st.wake) { st.wake.release().catch(function () {}); st.wake = null; }
+    if (st.noSleep) { try { st.noSleep.disable(); } catch (e) { /* ignore */ } }
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && st.stream) acquireWake();
+  });
+
+  // ---------- 切换摄像头 / 改参数 ----------
+  function vtrack() { return st.stream ? st.stream.getVideoTracks()[0] : null; }
+  function trackSettings() { var t = vtrack(); try { return t && t.getSettings ? t.getSettings() : {}; } catch (e) { return {}; } }
+
+  function canFlip() {
+    if (st.kind !== 'camera') return false;
+    return st.cams.length > 1 || !!trackSettings().facingMode;
+  }
+  async function flip() {
+    if (st.kind !== 'camera') return;
+    var set = trackSettings();
+    var name;
+    if (set.facingMode && (!S.camId || st.cams.length <= 2)) {
+      S.facing = set.facingMode === 'user' ? 'environment' : 'user';
+      S.camId = '';
+      name = S.facing === 'user' ? '前置摄像头' : '后置摄像头';
+    } else {
+      if (st.cams.length < 2) { toast('只有一个摄像头'); return; }
+      var i = st.cams.findIndex(function (c) { return c.deviceId === set.deviceId; });
+      var next = st.cams[(i + 1) % st.cams.length];
+      S.camId = next.deviceId;
+      name = next.label || '下一个摄像头';
+    }
+    save();
+    await startCamera();
+    toast('已切换到' + name);
+  }
+
+  async function applyFormat() {
+    var t = vtrack();
+    if (!t) return;
+    if (st.kind === 'camera') {
+      var r = RES[S.camRes], c = {};
+      if (r) { c.width = { ideal: r[0] }; c.height = { ideal: r[1] }; }
+      if (+S.camFps) c.frameRate = { ideal: +S.camFps };
+      try {
+        if (!r && !+S.camFps) throw new Error('reset');
+        await t.applyConstraints(c);
+      } catch (e) { await startCamera(); }
+    } else {
+      var r2 = RES[S.scrRes], c2 = {};
+      if (r2) { c2.width = { max: r2[0] }; c2.height = { max: r2[1] }; }
+      if (+S.scrFps) c2.frameRate = { ideal: +S.scrFps, max: +S.scrFps };
+      if (S.cursor) c2.cursor = S.cursor;
+      try { await t.applyConstraints(c2); }
+      catch (e) { toast('浏览器不接受这个设置：' + errText(e)); }
+    }
+    setTimeout(updateStats, 300);
+  }
+
+  async function setScreenMic(on) {
+    if (st.kind !== 'screen') return;
+    if (st.rec) stopRecording('');
+    st.extra.forEach(function (s) { s.getTracks().forEach(function (t) { t.removeEventListener('ended', onTrackEnded); t.stop(); }); });
+    st.extra = [];
+    if (on) {
+      try {
+        var m = await md.getUserMedia({ audio: micConstraint() });
+        m.getTracks().forEach(function (t) { t.addEventListener('ended', onTrackEnded); });
+        st.extra.push(m);
+      } catch (e) { toast('麦克风没打开：' + errText(e, 'camera')); }
+    }
+    st.audios = allTracks([st.stream].concat(st.extra), 'audio');
+    setupAudio();
+    refreshDevices();
+    sync();
+  }
+
+  // ---------- 设备列表 ----------
+  async function refreshDevices() {
+    if (!md || !md.enumerateDevices) return;
+    var list;
+    try { list = await md.enumerateDevices(); } catch (e) { return; }
+    st.cams = list.filter(function (d) { return d.kind === 'videoinput' && d.deviceId; });
+    st.mics = list.filter(function (d) { return d.kind === 'audioinput' && d.deviceId; });
+    fillSelect($('#camSel'), st.cams, '自动（' + (S.facing === 'user' ? '前置' : '后置') + '优先）', S.camId, '摄像头');
+    fillSelect($('#micSel'), st.mics, '默认麦克风', S.micId, '麦克风');
+    sync();
+  }
+  function fillSelect(sel, devs, autoLabel, cur, name) {
+    var html = '<option value="">' + esc(autoLabel) + '</option>';
+    devs.forEach(function (d, i) {
+      if (d.deviceId === 'default' || d.deviceId === 'communications') return;
+      html += '<option value="' + esc(d.deviceId) + '">' + esc(d.label || (name + ' ' + (i + 1))) + '</option>';
+    });
+    sel.innerHTML = html;
+    sel.value = cur || '';
+    if (sel.value !== (cur || '')) sel.value = '';
+  }
+  if (md && md.addEventListener) md.addEventListener('devicechange', refreshDevices);
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  // ---------- 镜像 / 填满 / 声音 ----------
+  function toggleMirror() { S.mirror = !S.mirror; save(); sync(); }
+  function toggleFit() { S.fit = S.fit === 'cover' ? 'contain' : 'cover'; save(); sync(); }
+  function toggleMonitor() {
+    if (!st.audios.length) return;
+    st.monitor = !st.monitor;
+    video.muted = !st.monitor;
+    safePlay();
+    if (st.monitor && st.kind === 'camera') toast('正在播放麦克风的声音，戴耳机可以避免回声');
+    sync();
+  }
+
+  // ---------- 全屏 ----------
+  function isFs() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  async function toggleFs() {
+    if (!st.stream || st.pip === 'doc') return;
+    if (isFs() || st.pseudo) return exitFs();
+    var req = stage.requestFullscreen || stage.webkitRequestFullscreen;
+    if (req) {
+      try {
+        await req.call(stage, { navigationUI: 'hide' });
+        lockOrientation();
+        return;
+      } catch (e) { /* 比如 iPhone：退回网页内全屏 */ }
+    }
+    enterPseudo();
+  }
+  function lockOrientation() {
+    try {
+      var w = video.videoWidth, h = video.videoHeight;
+      if (coarse && w && h && screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock(w >= h ? 'landscape' : 'portrait').catch(function () {});
+      }
+    } catch (e) { /* ignore */ }
+  }
+  function exitFs() {
+    if (isFs()) {
+      var ex = document.exitFullscreen || document.webkitExitFullscreen;
+      if (ex) { var p = ex.call(document); if (p && p.catch) p.catch(function () {}); }
+    }
+    if (st.pseudo) exitPseudo(false);
+  }
+  function enterPseudo() {
+    stage.classList.add('pseudo-fs');
+    document.documentElement.classList.add('noscroll');
+    st.pseudo = true;
+    try { history.pushState({ mediaPseudoFs: 1 }, ''); } catch (e) { /* ignore */ }
+    sync(); showBar(2600);
+  }
+  function exitPseudo(fromPop) {
+    if (!st.pseudo) return;
+    st.pseudo = false;
+    stage.classList.remove('pseudo-fs');
+    document.documentElement.classList.remove('noscroll');
+    if (!fromPop && history.state && history.state.mediaPseudoFs) { try { history.back(); } catch (e) { /* ignore */ } }
+    sync();
+  }
+  addEventListener('popstate', function () { if (st.pseudo) exitPseudo(true); });
+  function onFsChange() {
+    if (!isFs()) { try { screen.orientation.unlock(); } catch (e) { /* ignore */ } }
+    sync();
+    if (st.stream) showBar(2600);
+  }
+  document.addEventListener('fullscreenchange', onFsChange);
+  document.addEventListener('webkitfullscreenchange', onFsChange);
+
+  // ---------- 画中画 ----------
+  function togglePip() { return st.pip ? exitPip() : enterPip(); }
+  async function enterPip() {
+    if (!st.stream) return;
+    if (canDocPip) {
+      if (isFs()) { exitFs(); }
+      if (st.pseudo) exitPseudo(false);
+      var vw = video.videoWidth || 16, vh = video.videoHeight || 9;
+      var w = 480, h = Math.round(w * vh / vw);
+      if (h > 480) { h = 480; w = Math.round(h * vw / vh); }
+      var win = await window.documentPictureInPicture.requestWindow({ width: w, height: h });
+      var css = win.document.createElement('style');
+      css.textContent = $('#app-css').textContent;
+      win.document.head.appendChild(css);
+      win.document.title = document.title;
+      win.document.body.className = 'pip-body';
+      stage.classList.add('in-pip');
+      win.document.body.appendChild(stage);
+      st.pip = 'doc'; st.pipWin = win;
+      safePlay();
+      win.addEventListener('pagehide', onDocPipClosed);
+      win.addEventListener('keydown', onKey);
+      sync();
+      showBar(2600);
+      return;
+    }
+    if (canVidPip) {
+      await video.requestPictureInPicture();
+      return;
+    }
+    toast('这个浏览器不支持画中画');
+  }
+  function onDocPipClosed() {
+    if (st.pip !== 'doc') return;
+    stage.classList.remove('in-pip', 'bar-on');
+    stageWrap.insertBefore(stage, holder);
+    st.pip = null; st.pipWin = null;
+    safePlay();
+    sync();
+  }
+  function exitPip() {
+    if (st.pip === 'doc') {
+      var w = st.pipWin;
+      onDocPipClosed();
+      try { if (w) w.close(); } catch (e) { /* ignore */ }
+    } else if (document.pictureInPictureElement) {
+      var p = document.exitPictureInPicture();
+      if (p && p.catch) p.catch(function () {});
+    }
+  }
+  video.addEventListener('enterpictureinpicture', function () { st.pip = 'video'; sync(); });
+  video.addEventListener('leavepictureinpicture', function () { if (st.pip === 'video') st.pip = null; safePlay(); sync(); });
+
+  function exitViews() {
+    if (st.pip) exitPip();
+    exitFs();
+  }
+
+  // ---------- 截图 ----------
+  async function shot() {
+    var w = video.videoWidth, h = video.videoHeight;
+    if (!st.stream || !w || !h) { toast('画面还没准备好'); return; }
+    var c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    var x = c.getContext('2d');
+    if (S.mirror) { x.translate(w, 0); x.scale(-1, 1); }
+    x.drawImage(video, 0, 0, w, h);
+    var f = flashEl;
+    f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+    var blob = await new Promise(function (res) { c.toBlob(res, 'image/png'); });
+    if (!blob) { toast('截图失败'); return; }
+    var item = addMedia({ kind: 'image', blob: blob, w: w, h: h, ext: 'png' });
+    toast('已截图 ' + w + '×' + h, item);
+  }
+
+  // ---------- 录像 ----------
+  function pickMime() {
+    var list = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    for (var i = 0; i < list.length; i++) {
+      try { if (MediaRecorder.isTypeSupported(list[i])) return list[i]; } catch (e) { /* ignore */ }
+    }
+    return '';
+  }
+  function toggleRec() { return st.rec ? stopRecording('') : startRecording(); }
+  function startRecording() {
+    if (!st.stream || !canRec) return;
+    var mime = pickMime(), r;
+    var src = st.recStream || st.stream;
+    try { r = new MediaRecorder(src, mime ? { mimeType: mime } : undefined); }
+    catch (e) {
+      try { r = new MediaRecorder(src); } catch (e2) { toast('不能录制：' + errText(e2)); return; }
+    }
+    var chunks = [], started = Date.now(), w = video.videoWidth, h = video.videoHeight, kind = st.kind;
+    r.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+    r.onstop = function () {
+      var type = (r.mimeType || mime || 'video/webm').split(';')[0];
+      var blob = new Blob(chunks, { type: type });
+      if (!blob.size) { toast('录像是空的，没有保存'); return; }
+      var item = addMedia({ kind: 'video', blob: blob, w: w, h: h, ext: type.indexOf('mp4') >= 0 ? 'mp4' : 'webm', duration: (Date.now() - started) / 1000, src: kind });
+      toast('录像已保存 ' + fmtTime((Date.now() - started) / 1000), item);
+    };
+    r.onerror = function (e) { toast('录制出错：' + ((e.error && e.error.message) || '未知错误')); };
+    try { r.start(1000); } catch (e) { toast('不能录制：' + errText(e)); return; }
+    st.rec = r; st.recStart = started;
+    st.recTimer = setInterval(updateRecTime, 500);
+    updateRecTime();
+    sync();
+  }
+  function stopRecording(msg) {
+    var r = st.rec;
+    if (!r) return;
+    st.rec = null;
+    clearInterval(st.recTimer);
+    try { if (r.state !== 'inactive') r.stop(); } catch (e) { /* ignore */ }
+    if (msg) toast(msg);
+    sync();
+  }
+  function updateRecTime() { if (st.rec) recTimeEl.textContent = fmtTime((Date.now() - st.recStart) / 1000); }
+  function fmtTime(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    var h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60;
+    var mm = (m < 10 ? '0' : '') + m, ss = (s < 10 ? '0' : '') + s;
+    return h ? h + ':' + mm + ':' + ss : mm + ':' + ss;
+  }
+
+  // ---------- 截图与录像列表 ----------
+  var seq = 0;
+  function stamp(d) {
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+  function addMedia(o) {
+    var d = new Date();
+    o.id = ++seq;
+    o.time = d;
+    o.url = URL.createObjectURL(o.blob);
+    o.name = ((o.src || st.kind) === 'screen' ? 'screen' : 'camera') + '-' + stamp(d) + (o.kind === 'image' ? '' : '-rec') + '-' + o.id + '.' + o.ext;
+    st.media.unshift(o);
+    renderGallery();
+    return o;
+  }
+  function removeMedia(item) {
+    st.media = st.media.filter(function (m) { return m !== item; });
+    setTimeout(function () { URL.revokeObjectURL(item.url); }, 1000);
+    renderGallery();
+  }
+  function renderGallery() {
+    var g = $('#gallery');
+    g.innerHTML = st.media.map(function (m) {
+      var inner = m.kind === 'image'
+        ? '<img src="' + m.url + '" alt="">'
+        : '<video src="' + m.url + '#t=0.1" muted playsinline preload="metadata"></video><span>▶ ' + fmtTime(m.duration || 0) + '</span>';
+      return '<button type="button" class="gitem" data-id="' + m.id + '" title="' + esc(m.name) + '">' + inner + '</button>';
+    }).join('');
+    $('#galEmpty').hidden = st.media.length > 0;
+    $('#dlAll').disabled = $('#clearAll').disabled = !st.media.length;
+  }
+  $('#gallery').addEventListener('click', function (e) {
+    var b = e.target.closest('.gitem');
+    if (!b) return;
+    var item = st.media.find(function (m) { return m.id === +b.getAttribute('data-id'); });
+    if (item) openViewer(item);
+  });
+  $('#dlAll').addEventListener('click', function () {
+    st.media.slice().reverse().forEach(function (m, i) { setTimeout(function () { download(m); }, i * 350); });
+  });
+  $('#clearAll').addEventListener('click', function () {
+    if (!st.media.length || !confirm('清空全部 ' + st.media.length + ' 个截图和录像？没下载的就找不回来了。')) return;
+    st.media.forEach(function (m) { URL.revokeObjectURL(m.url); });
+    st.media = [];
+    renderGallery();
+  });
+
+  function download(item) {
+    var a = document.createElement('a');
+    a.href = item.url; a.download = item.name;
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  function canCopy(item) { return item.kind === 'image' && typeof ClipboardItem !== 'undefined' && navigator.clipboard && navigator.clipboard.write; }
+  async function copyItem(item) {
+    var nav = (st.pipWin && st.pipWin.navigator && st.pipWin.document.hasFocus()) ? st.pipWin.navigator : navigator;
+    try {
+      await nav.clipboard.write([new ClipboardItem({ 'image/png': item.blob })]);
+      toast('图片已复制');
+    } catch (e) { toast('复制失败：' + (e.message || '浏览器不允许')); }
+  }
+  function canShareItem(item) {
+    try {
+      return !!(navigator.canShare && navigator.canShare({ files: [new File([item.blob], item.name, { type: item.blob.type })] }));
+    } catch (e) { return false; }
+  }
+  async function shareItem(item) {
+    try { await navigator.share({ files: [new File([item.blob], item.name, { type: item.blob.type })], title: item.name }); }
+    catch (e) { if (e.name !== 'AbortError') toast('分享失败：' + (e.message || e.name)); }
+  }
+
+  var viewer = $('#viewer'), viewing = null;
+  function openViewer(item) {
+    viewing = item;
+    $('#viewerMedia').innerHTML = item.kind === 'image'
+      ? '<img src="' + item.url + '" alt="">'
+      : '<video src="' + item.url + '" controls playsinline></video>';
+    $('#viewerMeta').textContent = item.name + ' · ' + item.w + '×' + item.h + ' · ' + fmtSize(item.blob.size) +
+      (item.duration ? ' · ' + fmtTime(item.duration) : '') + ' · ' + item.time.toLocaleTimeString();
+    viewer.querySelector('[data-vact="copy"]').hidden = !canCopy(item);
+    viewer.querySelector('[data-vact="share"]').hidden = !canShareItem(item);
+    if (viewer.showModal) viewer.showModal(); else viewer.setAttribute('open', '');
+  }
+  function closeViewer() {
+    var v = $('#viewerMedia video'); if (v) v.pause();
+    $('#viewerMedia').innerHTML = '';
+    viewing = null;
+    if (viewer.close) viewer.close(); else viewer.removeAttribute('open');
+  }
+  viewer.addEventListener('click', function (e) {
+    if (e.target === viewer) { closeViewer(); return; }
+    var b = e.target.closest('[data-vact]');
+    if (!b || !viewing) return;
+    var a = b.getAttribute('data-vact'), item = viewing;
+    if (a === 'download') download(item);
+    else if (a === 'copy') copyItem(item);
+    else if (a === 'share') shareItem(item);
+    else if (a === 'delete') { closeViewer(); removeMedia(item); }
+    else if (a === 'close') closeViewer();
+  });
+  viewer.addEventListener('close', function () { if (viewing) { $('#viewerMedia').innerHTML = ''; viewing = null; } });
+  function fmtSize(n) { return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
+
+  // ---------- 提示条（显示在画面里，全屏和画中画也看得到） ----------
+  function toast(text, item) {
+    var t = document.createElement('div');
+    t.className = 'toast';
+    var html = '';
+    if (item) html += item.kind === 'image' ? '<img src="' + item.url + '" alt="">' : '<video src="' + item.url + '#t=0.1" muted playsinline preload="metadata"></video>';
+    html += '<span>' + esc(text) + '</span>';
+    if (item) {
+      html += '<button type="button" data-t="download">' + svg('download') + '下载</button>';
+      if (canCopy(item)) html += '<button type="button" data-t="copy">' + svg('copy') + '复制</button>';
+      if (canShareItem(item)) html += '<button type="button" data-t="share">' + svg('share') + '分享</button>';
+    }
+    t.innerHTML = html;
+    t.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-t]');
+      if (!b) return;
+      var a = b.getAttribute('data-t');
+      if (a === 'download') download(item);
+      else if (a === 'copy') copyItem(item);
+      else if (a === 'share') shareItem(item);
+    });
+    toastsEl.appendChild(t);
+    while (toastsEl.children.length > 3) toastsEl.firstChild.remove();
+    var life = item ? 6000 : 4000, timer;
+    function arm() { timer = setTimeout(function () { t.remove(); }, life); }
+    t.addEventListener('pointerenter', function () { clearTimeout(timer); });
+    t.addEventListener('pointerleave', arm);
+    arm();
+    return t;
+  }
+
+  // ---------- 工具栏的显示和隐藏 ----------
+  var barTimer = 0, overBar = false, cursorTimer = 0;
+  function showBar(ms) {
+    if (!st.stream) return;
+    stage.classList.add('bar-on');
+    stage.classList.remove('idle-cursor');
+    clearTimeout(barTimer);
+    if (ms) barTimer = setTimeout(hideBar, ms);
+  }
+  function hideBar(force) {
+    clearTimeout(barTimer);
+    if (!force) {
+      if (overBar) return;
+      var kb = null;
+      try { kb = bar.querySelector(':focus-visible'); } catch (e) { /* 老浏览器 */ }
+      if (kb) return;
+    }
+    stage.classList.remove('bar-on');
+  }
+  function topZone(r, touch) {
+    return touch ? Math.max(80, r.height * 0.3) : Math.min(120, Math.max(56, r.height * 0.18));
+  }
+  function bigView() { return isFs() || st.pseudo || st.pip === 'doc'; }
+  stage.addEventListener('pointermove', function (e) {
+    if (e.pointerType === 'touch' || !st.stream) return;
+    stage.classList.remove('idle-cursor');
+    clearTimeout(cursorTimer);
+    if (bigView()) cursorTimer = setTimeout(function () { if (!stage.classList.contains('bar-on')) stage.classList.add('idle-cursor'); }, 2500);
+    var r = stage.getBoundingClientRect();
+    if (e.clientY - r.top <= topZone(r, false) || overBar) showBar(0);
+    else if (stage.classList.contains('bar-on')) { clearTimeout(barTimer); barTimer = setTimeout(hideBar, 700); }
+  });
+  stage.addEventListener('pointerleave', function (e) {
+    if (e.pointerType === 'touch') return;
+    overBar = false;
+    clearTimeout(barTimer);
+    barTimer = setTimeout(hideBar, 500);
+  });
+  bar.addEventListener('pointerenter', function (e) { if (e.pointerType !== 'touch') overBar = true; });
+  bar.addEventListener('pointerleave', function () { overBar = false; });
+  bar.addEventListener('focusin', function () { showBar(0); });
+  stage.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse' || !st.stream) return;
+    if (bar.contains(e.target)) { showBar(4000); return; }
+    if (toastsEl.contains(e.target)) return;
+    var r = stage.getBoundingClientRect();
+    if (e.clientY - r.top <= topZone(r, true)) showBar(4000);
+    else hideBar(true);
+  });
+  stage.addEventListener('dblclick', function (e) {
+    if (!st.stream || st.pip === 'doc' || bar.contains(e.target) || toastsEl.contains(e.target)) return;
+    toggleFs();
+  });
+  stage.addEventListener('contextmenu', function (e) { if (st.stream) e.preventDefault(); });
+
+  // ---------- 键盘 ----------
+  function onKey(e) {
+    var tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !st.stream || viewer.open) return;
+    var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (k === 's') shot();
+    else if (k === 'r') toggleRec();
+    else if (k === 'f') { if (st.pip !== 'doc') run('fs'); }
+    else if (k === 'p') run('pip');
+    else if (k === 'm') toggleMirror();
+    else if (k === 'Escape' && (st.pseudo || st.pip === 'doc')) exitViews();
+    else return;
+    e.preventDefault();
+  }
+  addEventListener('keydown', onKey);
+
+  // ---------- 面板 ----------
+  document.querySelectorAll('select[data-res]').forEach(function (s) {
+    s.innerHTML = Object.keys(RES_LABEL).map(function (k) { return '<option value="' + k + '">' + RES_LABEL[k] + '</option>'; }).join('');
+  });
+  document.querySelectorAll('select[data-fps]').forEach(function (s) {
+    s.innerHTML = FPS.map(function (f) { return '<option value="' + f + '">' + (f === '0' ? '自动' : f + ' fps') + '</option>'; }).join('');
+  });
+  function bindSelect(id, key, onChange) {
+    var el = $('#' + id);
+    el.value = S[key];
+    if (el.value !== String(S[key])) { el.value = DEF[key]; S[key] = DEF[key]; }
+    el.addEventListener('change', function () { S[key] = el.value; save(); if (onChange) onChange(); });
+  }
+  function bindCheck(id, key, onChange) {
+    var el = $('#' + id);
+    el.checked = !!S[key];
+    el.addEventListener('change', function () { S[key] = el.checked; save(); if (onChange) onChange(); });
+  }
+  function live(kind) { return st.stream && st.kind === kind; }
+  function later(p) { if (p && p.catch) p.catch(function (e) { toast(errText(e, st.kind)); }); }
+
+  bindSelect('camRes', 'camRes', function () { if (live('camera')) later(applyFormat()); });
+  bindSelect('camFps', 'camFps', function () { if (live('camera')) later(applyFormat()); });
+  bindSelect('scrRes', 'scrRes', function () { if (live('screen')) later(applyFormat()); });
+  bindSelect('scrFps', 'scrFps', function () { if (live('screen')) later(applyFormat()); });
+  bindSelect('cursor', 'cursor', function () { if (live('screen')) later(applyFormat()); });
+  bindSelect('surface', 'surface', function () { if (live('screen')) toast('下次选择窗口时生效'); });
+  bindCheck('camMic', 'camMic', function () { sync(); if (live('camera')) later(startCamera()); });
+  bindCheck('scrAudio', 'scrAudio', function () { if (live('screen')) toast('点「换窗口」重新选择后生效'); });
+  bindCheck('scrMic', 'scrMic', function () { sync(); if (live('screen')) later(setScreenMic(S.scrMic)); });
+  $('#camSel').addEventListener('change', function () { S.camId = this.value; save(); if (live('camera')) later(startCamera()); });
+  $('#micSel').addEventListener('change', function () {
+    S.micId = this.value; save();
+    if (live('camera') && S.camMic) later(startCamera());
+    else if (live('screen') && S.scrMic) later(setScreenMic(true));
+  });
+  $('#optMirror').addEventListener('change', function () { S.mirror = this.checked; save(); sync(); });
+  $('#optCover').addEventListener('change', function () { S.fit = this.checked ? 'cover' : 'contain'; save(); sync(); });
+  $('#optMonitor').addEventListener('change', function () { if (st.monitor !== this.checked) toggleMonitor(); });
+
+  $('#srcSeg').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-src]');
+    if (!b || b.disabled) return;
+    var src = b.getAttribute('data-src');
+    S.src = src; save();
+    // 正在采集时点另一个来源：直接切过去（这次点击就是授权需要的用户操作）
+    if (st.stream && st.kind !== src) later(src === 'screen' ? startScreen() : startCamera());
+    sync();
+  });
+  document.querySelectorAll('[data-start]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var src = b.getAttribute('data-start');
+      later(src === 'screen' ? startScreen() : startCamera());
+    });
+  });
+  $('#startBtn').addEventListener('click', function () {
+    if (S.src === 'screen') later(startScreen()); else later(startCamera());
+  });
+  $('#stopBtn').addEventListener('click', function () { stopAll(''); });
+
+  // ---------- 同步界面 ----------
+  function sync() {
+    var on = !!st.stream, inPip = !!st.pip, fs = isFs() || st.pseudo;
+    stage.dataset.state = on ? 'live' : 'idle';
+    stage.dataset.mirror = String(!!S.mirror);
+    stage.dataset.fit = S.fit;
+
+    setBtn('back', { show: on && (fs || inPip) });
+    setBtn('shot', { show: on });
+    setBtn('rec', { show: on && canRec, label: st.rec ? '停止录制' : '录制', icon: st.rec ? 'recStop' : 'rec', cls: !!st.rec });
+    setBtn('flip', { show: on && canFlip() });
+    setBtn('repick', { show: on && st.kind === 'screen' && st.pip !== 'video' });
+    setBtn('mirror', { show: on, pressed: !!S.mirror });
+    setBtn('fit', { show: on, label: S.fit === 'cover' ? '完整显示' : '填满', pressed: null });
+    setBtn('audio', { show: on && st.audios.length > 0, label: st.monitor ? '静音' : '播放声音', icon: st.monitor ? 'vol' : 'mute', pressed: st.monitor });
+    setBtn('pip', { show: on && !inPip && (canDocPip || canVidPip) });
+    setBtn('fs', { show: on && !inPip && !fs });
+    setBtn('stop', { show: on });
+
+    quick.hidden = !on || st.pip === 'doc';
+    holder.hidden = st.pip !== 'doc';
+    recBadgeEl.hidden = !st.rec;
+
+    var chip = $('#chip');
+    chip.className = 'chip' + (st.rec ? ' rec' : on ? ' live' : '');
+    chip.textContent = st.rec ? '● 录制中' : on ? (st.kind === 'screen' ? '正在共享屏幕' : '摄像头已打开') : '未开始';
+
+    var src = on ? st.kind : S.src;
+    if (!canScreen) src = 'camera';
+    document.querySelectorAll('#srcSeg [data-src]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-src') === src));
+    });
+    $('#srcSeg [data-src="screen"]').disabled = !canScreen;
+    pickScreenEl.disabled = !canScreen;
+    pickCamEl.disabled = !canCam;
+    $('#camOpts').hidden = src !== 'camera';
+    $('#scrOpts').hidden = src !== 'screen';
+    $('#micRow').hidden = !(src === 'camera' ? S.camMic : S.scrMic);
+
+    var sb = $('#startBtn');
+    sb.hidden = on && src === 'camera';
+    sb.textContent = src === 'screen' ? (on ? '换一个屏幕 / 窗口' : '选择屏幕或窗口') : '打开摄像头';
+    $('#stopBtn').hidden = !on;
+
+    $('#optMirror').checked = !!S.mirror;
+    $('#optCover').checked = S.fit === 'cover';
+    var mon = $('#optMonitor');
+    mon.checked = st.monitor; mon.disabled = !st.audios.length;
+
+    hintEl.textContent = coarse ? '轻触画面上部显示工具栏' : '鼠标移到画面顶部显示工具栏';
+    updateStats();
+  }
+
+  // ---------- 信息 ----------
+  function startFrameCounter() {
+    var gen = ++st.frameGen;
+    st.frames = 0; st.fps = 0;
+    if (!video.requestVideoFrameCallback) return;
+    var cb = function () { if (gen !== st.frameGen) return; st.frames++; video.requestVideoFrameCallback(cb); };
+    video.requestVideoFrameCallback(cb);
+  }
+  setInterval(function () {
+    st.fps = st.frames; st.frames = 0;
+    if (st.stream) updateStats();
+  }, 1000);
+
+  function updateStats() {
+    var rows = [];
+    var t = vtrack(), set = trackSettings();
+    if (!st.stream) {
+      rows.push(['状态', '未开始']);
+      rows.push(['摄像头', canCam ? '支持' : '不支持']);
+      rows.push(['屏幕 / 窗口', canScreen ? '支持' : '不支持']);
+      rows.push(['画中画', canDocPip ? '文档画中画（带工具栏）' : canVidPip ? '视频画中画' : '不支持']);
+      rows.push(['录像', canRec ? (pickMime() || '支持') : '不支持']);
+    } else {
+      rows.push(['来源', st.kind === 'screen' ? ({ monitor: '整个屏幕', window: '窗口', browser: '浏览器标签页' }[set.displaySurface] || '屏幕共享') : '摄像头']);
+      rows.push(['设备', (t && t.label) || '—']);
+      rows.push(['画面', video.videoWidth ? video.videoWidth + ' × ' + video.videoHeight : '—']);
+      var fps = video.requestVideoFrameCallback ? st.fps : null;
+      rows.push(['帧率', (fps !== null ? fps + ' fps（实测）' : '') + (set.frameRate ? (fps !== null ? ' / ' : '') + Math.round(set.frameRate * 10) / 10 + ' fps（设置）' : '') || '—']);
+      if (set.facingMode) rows.push(['朝向', set.facingMode === 'user' ? '前置' : set.facingMode === 'environment' ? '后置' : set.facingMode]);
+      var aud = st.audios.filter(function (a) { return a.readyState === 'live'; });
+      rows.push(['声音', aud.length ? aud.map(function (a) { return a.label || '音轨'; }).join(' + ') : '无']);
+      if (st.rec) rows.push(['录制', fmtTime((Date.now() - st.recStart) / 1000) + ' · ' + ((st.rec.mimeType || '').split(';')[0] || '默认格式')]);
+      if (st.pip) rows.push(['画中画', st.pip === 'doc' ? '文档画中画' : '视频画中画']);
+    }
+    $('#stats').innerHTML = rows.map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('');
+    var ds = $('#detSettings'), dc = $('#detCaps');
+    ds.hidden = dc.hidden = !t;
+    if (t && ds.open) $('#preSettings').textContent = JSON.stringify(set, null, 2);
+    if (t && dc.open) {
+      var caps = {}; try { caps = t.getCapabilities ? t.getCapabilities() : { '提示': '这个浏览器不提供 getCapabilities()' }; } catch (e) { caps = { error: String(e) }; }
+      $('#preCaps').textContent = JSON.stringify(caps, null, 2);
+    }
+  }
+  $('#detSettings').addEventListener('toggle', updateStats);
+  $('#detCaps').addEventListener('toggle', updateStats);
+
+  addEventListener('pagehide', function () { if (st.pipWin) try { st.pipWin.close(); } catch (e) { /* ignore */ } });
+
+  // ---------- 初始化 ----------
+  note('');
+  renderGallery();
+  sync();
+  refreshDevices();
+
+  // 只读的测试钩子
+  window.__media = { st: st, S: S, sync: sync, run: run, startCamera: startCamera, startScreen: startScreen, stopAll: stopAll, showBar: showBar, hideBar: hideBar, enterPip: enterPip, exitPip: exitPip, toast: toast };
+})();
+</script>
+</body>
+</html>
