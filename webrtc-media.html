@@ -526,7 +526,7 @@
     audios: [],         // 全部音轨
     recStream: null,    // 录像用的流（多路音频会先混成一路）
     actx: null, analyser: null, srcNodes: [], mixDest: null,
-    rec: null, recTimer: 0, recPaused: false, recElapsed: 0, recSeg: 0, // recElapsed：之前各段累计的毫秒数
+    rec: null, recMime: 0, recTimer: 0, recPaused: false, recElapsed: 0, recSeg: 0, // recElapsed：之前各段累计的毫秒数
     wake: null, noSleep: null,
     pip: null, pipWin: null, // 'doc' | 'video'
     pseudo: false,
@@ -1105,25 +1105,48 @@
   }
 
   // ---------- 录像 ----------
-  function pickMime() {
-    var list = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
-    for (var i = 0; i < list.length; i++) {
-      try { if (MediaRecorder.isTypeSupported(list[i])) return list[i]; } catch (e) { /* ignore */ }
+  // 录像格式按顺序尝试。WebM 放前面：Chrome 的 MP4（H.264）编码器遇到太大或不规整的尺寸、
+  // 或共享的窗口中途改大小时，会报 "The given encoder configuration is not supported"。
+  // Safari 不支持 WebM 录制时会自动落到 MP4。
+  var MIME_LIST = [
+    ['video/webm;codecs=vp9,opus', 'WebM (VP9)'],
+    ['video/webm;codecs=vp8,opus', 'WebM (VP8)'],
+    ['video/webm', 'WebM'],
+    ['video/mp4;codecs=avc1,mp4a.40.2', 'MP4 (H.264)'],
+    ['video/mp4', 'MP4'],
+    ['', '浏览器默认格式']
+  ];
+  var mimeOk = null;
+  function mimeCandidates() {
+    if (!mimeOk) {
+      mimeOk = MIME_LIST.filter(function (m) {
+        if (!m[0]) return true;
+        try { return MediaRecorder.isTypeSupported(m[0]); } catch (e) { return false; }
+      });
     }
-    return '';
+    return mimeOk;
   }
-  function toggleRec() { return st.rec ? stopRecording('') : startRecording(); }
-  function startRecording() {
+  function pickMime() { var c = mimeCandidates()[st.recMime || 0]; return c ? c[0] : ''; }
+  function toggleRec() { return st.rec ? stopRecording('') : startRecording(st.recMime || 0); }
+  function startRecording(idx) {
     if (!st.stream || !canRec) return;
-    var mime = pickMime(), r;
-    var src = st.recStream || st.stream;
-    try { r = new MediaRecorder(src, mime ? { mimeType: mime } : undefined); }
-    catch (e) {
-      try { r = new MediaRecorder(src); } catch (e2) { toast('不能录制：' + errText(e2)); return; }
+    var cands = mimeCandidates();
+    idx = idx || 0;
+    var src = st.recStream || st.stream, r = null, mime = '';
+    for (; idx < cands.length; idx++) {
+      mime = cands[idx][0];
+      try {
+        r = new MediaRecorder(src, mime ? { mimeType: mime } : undefined);
+        r.start(1000);
+        break;
+      } catch (e) { r = null; }
     }
-    var chunks = [], w = video.videoWidth, h = video.videoHeight, kind = st.kind;
+    if (!r) { toast('这个浏览器录不了当前的画面'); return false; }
+    st.recMime = idx;
+    var chunks = [], w = video.videoWidth, h = video.videoHeight, kind = st.kind, myIdx = idx;
     r.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
     r.onstop = function () {
+      if (r._discard) return;
       var type = (r.mimeType || mime || 'video/webm').split(';')[0];
       var blob = new Blob(chunks, { type: type });
       if (!blob.size) { toast('录像是空的，没有保存'); return; }
@@ -1131,12 +1154,27 @@
       var item = addMedia({ kind: 'video', blob: blob, w: w, h: h, ext: type.indexOf('mp4') >= 0 ? 'mp4' : 'webm', duration: dur, src: kind });
       toast('录像已保存 ' + fmtTime(dur), item);
     };
-    r.onerror = function (e) { toast('录制出错：' + ((e.error && e.error.message) || '未知错误')); };
-    try { r.start(1000); } catch (e) { toast('不能录制：' + errText(e)); return; }
+    r.onerror = function (e) {
+      if (st.rec !== r) return;
+      var why = (e && e.error && e.error.message) || '未知错误';
+      var elapsed = recElapsed();
+      // 刚开始就出错的那一小段直接丢掉；录了一会儿的先保存
+      if (elapsed < 3000) r._discard = true;
+      stopRecording('');
+      if (myIdx + 1 < cands.length && st.stream) {
+        var ok = startRecording(myIdx + 1);
+        if (ok !== false) {
+          toast((elapsed < 3000 ? '' : '前面录的已保存，') + '已换成 ' + cands[st.recMime][1] + ' 继续录制（原因：' + why + '）');
+          return;
+        }
+      }
+      toast('录制出错：' + why);
+    };
     st.rec = r; st.recPaused = false; st.recElapsed = 0; st.recSeg = Date.now();
     st.recTimer = setInterval(updateRecTime, 500);
     updateRecTime();
     sync();
+    return true;
   }
   function recElapsed() { return st.recElapsed + (st.rec && !st.recPaused ? Date.now() - st.recSeg : 0); }
   function canPauseRec() { return !!(st.rec && st.rec.pause && st.rec.resume); }
