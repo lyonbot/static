@@ -185,11 +185,21 @@
   }
   .stage.hint-on:not(.bar-on) .hint { opacity: 1; }
   .recbadge {
-    position: absolute; left: 10px; bottom: 10px; z-index: 4;
+    position: absolute; left: 10px; bottom: 10px; z-index: 6;
     display: flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 999px;
     background: rgba(0, 0, 0, .6); font-size: 12px; font-variant-numeric: tabular-nums;
   }
   .recbadge i { width: 8px; height: 8px; border-radius: 50%; background: #ff4d4d; animation: blink 1s steps(2, start) infinite; }
+  .recbadge.paused i { background: #f5b942; animation: none; }
+  .recbadge.paused span { opacity: .8; }
+  .recbadge button {
+    display: grid; place-items: center; width: 28px; height: 28px; margin: -2px -4px -2px 0;
+    border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer;
+  }
+  .recbadge button:hover { background: rgba(255, 255, 255, .18); }
+  .recbadge button:active { background: rgba(255, 255, 255, .3); }
+  .recbadge button svg { width: 16px; height: 16px; }
+  .recbadge button[data-act="rec"] { color: #ff7a7a; }
   @keyframes blink { to { visibility: hidden; } }
   .toasts {
     position: absolute; left: 0; right: 0; bottom: 12px; z-index: 6;
@@ -209,6 +219,13 @@
   }
   .toast button:hover { background: rgba(255, 255, 255, .24); }
   .toast button svg { width: 14px; height: 14px; }
+  .toast { touch-action: none; cursor: grab; }
+  .toast.dragging { cursor: grabbing; transition: none; }
+  .toast.leaving { transition: transform .2s ease, opacity .2s ease; opacity: 0; pointer-events: none; }
+  .toast.snap { transition: transform .2s ease, opacity .2s ease; }
+  .toast button.x { padding: 5px; background: transparent; opacity: .75; margin-left: -2px; }
+  .toast button.x:hover { opacity: 1; background: rgba(255, 255, 255, .14); }
+  .toast button.x svg { width: 16px; height: 16px; }
   @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
   .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 3; }
   .flash.go { animation: flash .35s ease-out; }
@@ -334,7 +351,7 @@
       <div class="handle"></div>
       <div class="hint" id="hint"></div>
       <div class="bar" id="bar" role="toolbar" aria-label="画面工具栏"></div>
-      <div class="recbadge" id="recBadge" hidden><i></i><span id="recTime">00:00</span></div>
+      <div class="recbadge" id="recBadge" hidden><i></i><span id="recTime">00:00</span><button type="button" data-act="recPause" title="暂停 / 继续录制 (Shift+R)" aria-label="暂停录制"><span data-icon="pause"></span></button><button type="button" data-act="rec" title="停止录制 (R)" aria-label="停止录制"><span data-icon="recStop"></span></button></div>
       <div class="flash" id="flash"></div>
       <div class="toasts" id="toasts" aria-live="polite"></div>
     </div>
@@ -412,7 +429,7 @@
         <ul class="keys">
           <li>鼠标移到画面顶部，或手指轻触画面上部，显示工具栏；轻触下部收起。</li>
           <li>双击画面切换全屏。画面本身点了不会暂停。</li>
-          <li><kbd>S</kbd> 截图 · <kbd>R</kbd> 录制 · <kbd>F</kbd> 全屏 · <kbd>P</kbd> 画中画 · <kbd>M</kbd> 镜像 · <kbd>Esc</kbd> 返回</li>
+          <li><kbd>S</kbd> 截图 · <kbd>R</kbd> 开始 / 停止录制 · <kbd>Shift</kbd>+<kbd>R</kbd> 暂停 / 继续 · <kbd>F</kbd> 全屏 · <kbd>P</kbd> 画中画 · <kbd>M</kbd> 镜像 · <kbd>Esc</kbd> 返回</li>
           <li>画中画优先用「文档画中画」（Chrome / Edge 桌面版），窗口里一样有顶部工具栏；不支持时退回普通视频画中画。</li>
         </ul>
       </details>
@@ -466,6 +483,9 @@
     copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
     share: '<path d="M4 12v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v14"/>',
     trash: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m6 6 1 15h10l1-15"/>',
+    close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    pause: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
+    play: '<path d="M7 4.5v15l12-7.5z"/>',
     swap: '<path d="M4 7h13"/><path d="m14 4 3 3-3 3"/><path d="M20 17H7"/><path d="m10 14-3 3 3 3"/>'
   };
   function svg(name) {
@@ -506,7 +526,7 @@
     audios: [],         // 全部音轨
     recStream: null,    // 录像用的流（多路音频会先混成一路）
     actx: null, analyser: null, srcNodes: [], mixDest: null,
-    rec: null, recStart: 0, recTimer: 0,
+    rec: null, recTimer: 0, recPaused: false, recElapsed: 0, recSeg: 0, // recElapsed：之前各段累计的毫秒数
     wake: null, noSleep: null,
     pip: null, pipWin: null, // 'doc' | 'video'
     pseudo: false,
@@ -530,7 +550,8 @@
   var ACTS = {
     back:   { label: '返回', icon: 'back', title: '退出全屏 / 画中画 (Esc)' },
     shot:   { label: '截图', icon: 'shot', title: '截图 (S)' },
-    rec:    { label: '录制', icon: 'rec', title: '录制 (R)' },
+    rec:    { label: '录制', icon: 'rec', title: '开始 / 停止录制 (R)' },
+    recPause: { label: '暂停', icon: 'pause', title: '暂停 / 继续录制 (Shift+R)' },
     flip:   { label: '切换镜头', icon: 'flip', title: '切换摄像头' },
     repick: { label: '换窗口', icon: 'swap', title: '重新选择要共享的屏幕或窗口' },
     mirror: { label: '镜像', icon: 'mirror', title: '左右镜像 (M)' },
@@ -540,8 +561,8 @@
     fs:     { label: '全屏', icon: 'fs', title: '全屏 (F)' },
     stop:   { label: '停止', icon: 'stop', title: '停止采集', danger: true }
   };
-  var BAR_ORDER = ['back', 'shot', 'rec', 'flip', 'repick', 'mirror', 'fit', 'audio', 'pip', 'fs', 'stop'];
-  var QUICK_ORDER = ['back', 'shot', 'rec', 'flip', 'repick', 'pip', 'fs', 'stop'];
+  var BAR_ORDER = ['back', 'shot', 'rec', 'recPause', 'flip', 'repick', 'mirror', 'fit', 'audio', 'pip', 'fs', 'stop'];
+  var QUICK_ORDER = ['back', 'shot', 'rec', 'recPause', 'flip', 'repick', 'pip', 'fs', 'stop'];
 
   function makeButtons(host, order, cls) {
     host.innerHTML = order.map(function (k) {
@@ -557,6 +578,7 @@
     // stage 可能在画中画窗口里，所以从 stage 和 quick 里找，不用 document
     var list = [].slice.call(stage.querySelectorAll('[data-act="' + k + '"]')).concat([].slice.call(quick.querySelectorAll('[data-act="' + k + '"]')));
     list.forEach(function (b) {
+      if (b.closest('.recbadge')) return; // 录制角标里的小按钮在 sync 里单独处理
       if ('show' in o) b.hidden = !o.show;
       if (o.label) b.querySelector('small').textContent = o.label;
       if (o.icon) { var old = b.querySelector('svg'); var t = document.createElement('span'); old.replaceWith(t); t.outerHTML = svg(o.icon); }
@@ -577,7 +599,7 @@
 
   function run(act) {
     var f = {
-      back: exitViews, shot: shot, rec: toggleRec, flip: flip, repick: function () { return startScreen(); },
+      back: exitViews, shot: shot, rec: toggleRec, recPause: togglePauseRec, flip: flip, repick: function () { return startScreen(); },
       mirror: toggleMirror, fit: toggleFit, audio: toggleMonitor, pip: togglePip, fs: toggleFs, stop: function () { stopAll(''); }
     }[act];
     if (!f) return;
@@ -1099,32 +1121,46 @@
     catch (e) {
       try { r = new MediaRecorder(src); } catch (e2) { toast('不能录制：' + errText(e2)); return; }
     }
-    var chunks = [], started = Date.now(), w = video.videoWidth, h = video.videoHeight, kind = st.kind;
+    var chunks = [], w = video.videoWidth, h = video.videoHeight, kind = st.kind;
     r.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
     r.onstop = function () {
       var type = (r.mimeType || mime || 'video/webm').split(';')[0];
       var blob = new Blob(chunks, { type: type });
       if (!blob.size) { toast('录像是空的，没有保存'); return; }
-      var item = addMedia({ kind: 'video', blob: blob, w: w, h: h, ext: type.indexOf('mp4') >= 0 ? 'mp4' : 'webm', duration: (Date.now() - started) / 1000, src: kind });
-      toast('录像已保存 ' + fmtTime((Date.now() - started) / 1000), item);
+      var dur = (r._elapsed || 0) / 1000;
+      var item = addMedia({ kind: 'video', blob: blob, w: w, h: h, ext: type.indexOf('mp4') >= 0 ? 'mp4' : 'webm', duration: dur, src: kind });
+      toast('录像已保存 ' + fmtTime(dur), item);
     };
     r.onerror = function (e) { toast('录制出错：' + ((e.error && e.error.message) || '未知错误')); };
     try { r.start(1000); } catch (e) { toast('不能录制：' + errText(e)); return; }
-    st.rec = r; st.recStart = started;
+    st.rec = r; st.recPaused = false; st.recElapsed = 0; st.recSeg = Date.now();
     st.recTimer = setInterval(updateRecTime, 500);
+    updateRecTime();
+    sync();
+  }
+  function recElapsed() { return st.recElapsed + (st.rec && !st.recPaused ? Date.now() - st.recSeg : 0); }
+  function canPauseRec() { return !!(st.rec && st.rec.pause && st.rec.resume); }
+  function togglePauseRec() {
+    var r = st.rec;
+    if (!canPauseRec()) return;
+    try {
+      if (st.recPaused) { r.resume(); st.recPaused = false; st.recSeg = Date.now(); }
+      else { r.pause(); st.recElapsed += Date.now() - st.recSeg; st.recPaused = true; }
+    } catch (e) { toast('不能' + (st.recPaused ? '继续' : '暂停') + '：' + errText(e)); return; }
     updateRecTime();
     sync();
   }
   function stopRecording(msg) {
     var r = st.rec;
     if (!r) return;
-    st.rec = null;
+    r._elapsed = recElapsed();
+    st.rec = null; st.recPaused = false;
     clearInterval(st.recTimer);
     try { if (r.state !== 'inactive') r.stop(); } catch (e) { /* ignore */ }
     if (msg) toast(msg);
     sync();
   }
-  function updateRecTime() { if (st.rec) recTimeEl.textContent = fmtTime((Date.now() - st.recStart) / 1000); }
+  function updateRecTime() { if (st.rec) recTimeEl.textContent = (st.recPaused ? '已暂停 ' : '') + fmtTime(recElapsed() / 1000); }
   function fmtTime(sec) {
     sec = Math.max(0, Math.floor(sec));
     var h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60;
@@ -1247,7 +1283,20 @@
       if (canCopy(item)) html += '<button type="button" data-t="copy">' + svg('copy') + '复制</button>';
       if (canShareItem(item)) html += '<button type="button" data-t="share">' + svg('share') + '分享</button>';
     }
+    html += '<button type="button" class="x" data-t="close" title="关闭" aria-label="关闭">' + svg('close') + '</button>';
     t.innerHTML = html;
+    var timer = 0, life = item ? 6000 : 4000, gone = false;
+    function arm() { clearTimeout(timer); timer = setTimeout(function () { dismiss(0, 0); }, life); }
+    // 关掉：dx / dy 是滑出去的方向，都是 0 就原地淡出
+    function dismiss(dx, dy) {
+      if (gone) return;
+      gone = true;
+      clearTimeout(timer);
+      t.classList.remove('dragging', 'snap');
+      t.classList.add('leaving');
+      t.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+      setTimeout(function () { t.remove(); }, 220);
+    }
     t.addEventListener('click', function (e) {
       var b = e.target.closest('[data-t]');
       if (!b) return;
@@ -1255,13 +1304,51 @@
       if (a === 'download') download(item);
       else if (a === 'copy') copyItem(item);
       else if (a === 'share') shareItem(item);
+      else if (a === 'close') dismiss(0, 0);
     });
+    // 左右滑或往下滑关掉（鼠标拖也可以）
+    var drag = null;
+    t.addEventListener('pointerdown', function (e) {
+      if (gone || e.button > 0 || e.target.closest('button')) return;
+      e.stopPropagation();
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: Date.now() };
+      try { t.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      clearTimeout(timer);
+      t.classList.remove('snap');
+      t.classList.add('dragging');
+    });
+    t.addEventListener('pointermove', function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag.dx = e.clientX - drag.x;
+      drag.dy = Math.max(0, e.clientY - drag.y); // 只能往下拖
+      var horiz = Math.abs(drag.dx) >= drag.dy;
+      var x = horiz ? drag.dx : 0, y = horiz ? 0 : drag.dy;
+      t.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+      t.style.opacity = String(Math.max(0.2, 1 - Math.max(Math.abs(x), y * 2) / 240));
+    });
+    function endDrag(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var d = drag; drag = null;
+      t.classList.remove('dragging');
+      var ms = Math.max(1, Date.now() - d.t);
+      var horiz = Math.abs(d.dx) >= d.dy;
+      var dist = horiz ? Math.abs(d.dx) : d.dy;
+      var fast = dist / ms > 0.5 && dist > 24; // 快速甩一下也算
+      if (e.type !== 'pointercancel' && (dist > (horiz ? 72 : 36) || fast)) {
+        if (horiz) dismiss((d.dx > 0 ? 1 : -1) * (t.offsetWidth + 80), 0);
+        else dismiss(0, t.offsetHeight + 40);
+        return;
+      }
+      t.classList.add('snap');
+      t.style.transform = ''; t.style.opacity = '';
+      arm();
+    }
+    t.addEventListener('pointerup', endDrag);
+    t.addEventListener('pointercancel', endDrag);
+    t.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') clearTimeout(timer); });
+    t.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse' && !drag && !gone) arm(); });
     toastsEl.appendChild(t);
     while (toastsEl.children.length > 3) toastsEl.firstChild.remove();
-    var life = item ? 6000 : 4000, timer;
-    function arm() { timer = setTimeout(function () { t.remove(); }, life); }
-    t.addEventListener('pointerenter', function () { clearTimeout(timer); });
-    t.addEventListener('pointerleave', arm);
     arm();
     return t;
   }
@@ -1310,13 +1397,13 @@
   stage.addEventListener('pointerdown', function (e) {
     if (e.pointerType === 'mouse' || !st.stream) return;
     if (bar.contains(e.target)) { showBar(4000); return; }
-    if (toastsEl.contains(e.target)) return;
+    if (toastsEl.contains(e.target) || recBadgeEl.contains(e.target)) return;
     var r = stage.getBoundingClientRect();
     if (e.clientY - r.top <= topZone(r, true)) showBar(4000);
     else hideBar(true);
   });
   stage.addEventListener('dblclick', function (e) {
-    if (!st.stream || st.pip === 'doc' || bar.contains(e.target) || toastsEl.contains(e.target)) return;
+    if (!st.stream || st.pip === 'doc' || bar.contains(e.target) || toastsEl.contains(e.target) || recBadgeEl.contains(e.target)) return;
     toggleFs();
   });
   stage.addEventListener('contextmenu', function (e) { if (st.stream) e.preventDefault(); });
@@ -1328,7 +1415,7 @@
     if (e.ctrlKey || e.metaKey || e.altKey || !st.stream || viewer.open) return;
     var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (k === 's') shot();
-    else if (k === 'r') toggleRec();
+    else if (k === 'r') { if (e.shiftKey && st.rec) togglePauseRec(); else toggleRec(); }
     else if (k === 'f') { if (st.pip !== 'doc') run('fs'); }
     else if (k === 'p') run('pip');
     else if (k === 'm') toggleMirror();
@@ -1408,6 +1495,12 @@
     setBtn('back', { show: on && (fs || inPip) });
     setBtn('shot', { show: on });
     setBtn('rec', { show: on && canRec, label: st.rec ? '停止录制' : '录制', icon: st.rec ? 'recStop' : 'rec', cls: !!st.rec });
+    setBtn('recPause', { show: canPauseRec(), label: st.recPaused ? '继续录制' : '暂停录制', icon: st.recPaused ? 'play' : 'pause', pressed: st.recPaused });
+    var bp = recBadgeEl.querySelector('[data-act="recPause"]');
+    bp.innerHTML = svg(st.recPaused ? 'play' : 'pause');
+    bp.setAttribute('aria-label', st.recPaused ? '继续录制' : '暂停录制');
+    bp.hidden = !canPauseRec();
+    recBadgeEl.classList.toggle('paused', st.recPaused);
     setBtn('flip', { show: on && canFlip() });
     setBtn('repick', { show: on && st.kind === 'screen' && st.pip !== 'video' });
     setBtn('mirror', { show: on, pressed: !!S.mirror });
@@ -1423,7 +1516,7 @@
 
     var chip = $('#chip');
     chip.className = 'chip' + (st.rec ? ' rec' : on ? ' live' : '');
-    chip.textContent = st.rec ? '● 录制中' : on ? (st.kind === 'screen' ? '正在共享屏幕' : '摄像头已打开') : '未开始';
+    chip.textContent = st.rec ? (st.recPaused ? '录制已暂停' : '● 录制中') : on ? (st.kind === 'screen' ? '正在共享屏幕' : '摄像头已打开') : '未开始';
 
     var src = on ? st.kind : S.src;
     if (!canScreen) src = 'camera';
@@ -1482,7 +1575,7 @@
       if (set.facingMode) rows.push(['朝向', set.facingMode === 'user' ? '前置' : set.facingMode === 'environment' ? '后置' : set.facingMode]);
       var aud = st.audios.filter(function (a) { return a.readyState === 'live'; });
       rows.push(['声音', aud.length ? aud.map(function (a) { return a.label || '音轨'; }).join(' + ') : '无']);
-      if (st.rec) rows.push(['录制', fmtTime((Date.now() - st.recStart) / 1000) + ' · ' + ((st.rec.mimeType || '').split(';')[0] || '默认格式')]);
+      if (st.rec) rows.push(['录制', (st.recPaused ? '已暂停 · ' : '') + fmtTime(recElapsed() / 1000) + ' · ' + ((st.rec.mimeType || '').split(';')[0] || '默认格式')]);
       if (st.pip) rows.push(['画中画', st.pip === 'doc' ? '文档画中画' : '视频画中画']);
     }
     $('#stats').innerHTML = rows.map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('');
