@@ -9,7 +9,7 @@
  *   const d = createPeleDiagram(el, { onError: show });
  *   d.render(source);
  *
- * mermaid.html 用它；markdown 编辑器以后也可以直接用。
+ * mermaid.html 和 markdown 编辑器（文档里的 mermaid 代码块）都在用。
  */
 import { mount, parse, type Mounted, type MountOptions, type RenderResult } from 'pele';
 import './pele-diagram.css';
