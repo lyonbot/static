@@ -1,0 +1,5 @@
+/* pele 图表的悬停高亮，配合 pele-diagram.ts 使用（类名由 JS 加到渲染出的 SVG 上） */
+.pele-diagram svg.pele .pele-edge path { transition: stroke-width 0.12s; }
+.pele-diagram svg.pele .hl-edge path:not(.pele-marker) { stroke-width: 3.5px; }
+.pele-diagram svg.pele .hl-edge text { font-weight: 600; }
+.pele-diagram svg.pele .hl-node > :not(text) { stroke-width: 3px; }

@@ -1,0 +1,19 @@
+{
+  "name": "lyonbot-static",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "bun scripts/build.mjs",
+    "preview": "vite preview --outDir dist --base /static/",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "vite": "8.4.4",
+    "vite-plugin-singlefile": "2.3.4"
+  },
+  "dependencies": {
+    "pele": "1.13.0"
+  }
+}
