@@ -114,6 +114,73 @@ export const taskItemView: NodeViewConstructor = (initial, view, getPos) => {
 // ---- Mermaid -------------------------------------------------------------------
 const MERMAID_RENDER_MS = 250;
 
+/** 全屏看图：盖住整个窗口（浏览器支持时进真正的全屏），普通滚轮就能缩放。Esc 或「关闭」退出。 */
+function openMermaidViewer(code: string, returnFocus: HTMLElement) {
+  const overlay = el('div', 'mmd-full');
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', 'Mermaid 图表全屏查看');
+  overlay.tabIndex = -1;
+  const bar = el('div', 'mmd-bar');
+  const resetBtn = button('复位', '回到默认缩放');
+  const svgBtn = button('SVG', '下载 SVG');
+  const pngBtn = button('PNG', '下载 PNG');
+  const closeBtn = button('关闭', '退出全屏（Esc）', 'vbtn primary');
+  bar.append(el('span', 'mmd-label', 'Mermaid 图表'), el('span', 'mmd-full-hint', '滚轮或双指缩放，拖动平移'), el('span', 'grow'), resetBtn, svgBtn, pngBtn, closeBtn);
+  const stage = el('div', 'mmd-stage mmd-full-stage');
+  noNativeDrag(stage);
+  overlay.append(bar, stage);
+  document.body.append(overlay);
+
+  const diagram = createPeleDiagram(stage, { wheel: 'zoom' });
+  try {
+    diagram.render(code);
+  } catch {
+    /* 出错时图表区留空；行内那个视图已经显示了错误 */
+  }
+
+  let closed = false;
+  let wentFullscreen = false;
+  function close() {
+    if (closed) return;
+    closed = true;
+    document.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('fullscreenchange', onFullscreenChange);
+    if (document.fullscreenElement === overlay) void document.exitFullscreen?.().catch(() => {});
+    diagram.destroy();
+    overlay.remove();
+    returnFocus.focus({ preventScroll: true });
+  }
+  function onKey(e: KeyboardEvent) {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    close();
+  }
+  // 用浏览器的方式（Esc / 系统手势）退出全屏时，一起关掉
+  function onFullscreenChange() {
+    if (document.fullscreenElement === overlay) wentFullscreen = true;
+    else if (wentFullscreen) close();
+  }
+  document.addEventListener('keydown', onKey, true);
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  resetBtn.addEventListener('click', () => diagram.resetView());
+  svgBtn.addEventListener('click', () => {
+    if (diagram.result) download(svgBlob(diagram.result), 'diagram.svg');
+  });
+  pngBtn.addEventListener('click', async () => {
+    if (diagram.result) download(await pngBlob(diagram.result), 'diagram.png');
+  });
+  closeBtn.addEventListener('click', close);
+  overlay.focus({ preventScroll: true });
+  try {
+    void overlay.requestFullscreen?.()?.catch(() => {});
+  } catch {
+    /* 不支持就只盖住窗口 */
+  }
+  return { close, overlay };
+}
+
 /** mermaid 节点：用共用的 pele 组件渲染（悬停 / 轻点高亮，Ctrl+滚轮缩放），可编辑代码并实时预览 */
 export const mermaidView: NodeViewConstructor = (initial, view, getPos) => {
   let node = initial;
@@ -127,12 +194,13 @@ export const mermaidView: NodeViewConstructor = (initial, view, getPos) => {
   const label = el('span', 'mmd-label', 'Mermaid 图表');
   label.title = '点这里选中整个图表（可按删除键删掉）';
   const editBtn = button('编辑', '编辑图表代码');
+  const fullBtn = button('全屏', '放大到全屏查看');
   const resetBtn = button('复位', '回到默认缩放');
   const svgBtn = button('SVG', '下载 SVG');
   const pngBtn = button('PNG', '下载 PNG');
   const delBtn = button('删除', '删除这个图表', 'vbtn danger');
   const spacer = el('span', 'grow');
-  bar.append(label, spacer, editBtn, resetBtn, svgBtn, pngBtn, delBtn);
+  bar.append(label, spacer, editBtn, fullBtn, resetBtn, svgBtn, pngBtn, delBtn);
 
   const stage = el('div', 'mmd-stage');
   const error = el('pre', 'mmd-error');
@@ -200,6 +268,7 @@ export const mermaidView: NodeViewConstructor = (initial, view, getPos) => {
   }
 
   editBtn.addEventListener('click', open);
+  fullBtn.addEventListener('click', () => openMermaidViewer(editing ? area.value : (node.attrs.code as string), fullBtn));
   resetBtn.addEventListener('click', () => diagram.resetView());
   svgBtn.addEventListener('click', () => {
     if (diagram.result) download(svgBlob(diagram.result), 'diagram.svg');

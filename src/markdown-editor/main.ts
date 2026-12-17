@@ -162,7 +162,7 @@ function serialize() {
   } else {
     // 写不出完全一样的文档（例如在不允许的地方换行）：先存最接近的写法，离开编辑区时按源码重整
     pendingReset = res.bound;
-    showBanner('这处改动没法用 Markdown 原样表达，已按最接近的写法写回源码。离开编辑区后会按源码重新显示。');
+    showBanner('⚠ 没法用 Markdown 原样表达，已按最接近的写法写回', '这处改动没法用 Markdown 原样表达，已按最接近的写法写回源码。离开编辑区后会按源码重新显示。');
     if (!editor.view.hasFocus()) applyPendingReset();
   }
   scheduleSave();
@@ -584,6 +584,14 @@ $('visualPane').addEventListener('focusin', () => {
 $('sourcePane').addEventListener('focusin', () => {
   if (visualDirty) serialize();
   applyPendingReset();
+});
+// 离开可视化编辑区（没开着对话框）：把没法原样表达的那处按源码重新显示，底栏提示随之消失
+editor.view.dom.addEventListener('blur', () => {
+  setTimeout(() => {
+    if (!pendingReset || editor.view.hasFocus() || document.querySelector('dialog[open]')) return;
+    if (visualDirty) serialize();
+    applyPendingReset();
+  }, 0);
 });
 
 // 分栏：源码里移动光标时，可视化那边滚到对应位置
@@ -1133,10 +1141,11 @@ function countWords(text: string): number {
   return cjk + latin;
 }
 
-// ---- 横幅 -----------------------------------------------------------------------
+// ---- 底栏里的提示 ----------------------------------------------------------------------
 const banner = $('banner');
-function showBanner(msg: string) {
+function showBanner(msg: string, detail = msg) {
   banner.textContent = msg;
+  banner.title = detail;
   banner.hidden = false;
 }
 function hideBanner() {

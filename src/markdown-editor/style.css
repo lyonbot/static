@@ -243,13 +243,16 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn.danger, .vbtn.danger { color: var(--danger); }
 .link-btn { border: none; background: none; color: var(--accent); cursor: pointer; padding: 2px 4px; font-size: 12px; }
 
-.banner {
-  flex: none;
-  padding: 8px 12px;
+.status-warn {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 1px 8px;
+  border-radius: 4px;
   background: var(--warn-bg);
   color: var(--warn-fg);
-  font-size: 13px;
-  border-bottom: 1px solid var(--border);
+  cursor: help;
 }
 
 /* ---- 编辑区 ---- */
@@ -377,6 +380,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .mmd-actions { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
 .mmd-tip { font-size: 12px; color: var(--muted); }
+.mmd-full { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: var(--bg); outline: none; }
+.mmd-full > .mmd-bar { padding: calc(8px + env(safe-area-inset-top)) 10px 8px; }
+.mmd-full-hint { font-size: 12px; color: var(--muted); margin-left: 6px; }
+@media (pointer: coarse) { .mmd-full-hint { display: none; } }
+.mmd-full-stage { flex: 1; height: auto; min-height: 0; resize: none; padding-bottom: env(safe-area-inset-bottom); }
 
 /* front matter */
 .fm { border: 1px dashed var(--border); border-radius: 10px; overflow: hidden; white-space: normal; }
@@ -407,7 +415,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   white-space: nowrap;
   overflow: hidden;
 }
-.last-edit { overflow: hidden; text-overflow: ellipsis; }
+.last-edit { flex: 0 3 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .last-edit.fresh { color: var(--accent); }
 @media (max-width: 520px) { #wordCount { display: none; } }
 
