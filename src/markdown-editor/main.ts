@@ -781,10 +781,10 @@ function renderCtxbar() {
   const img = visible && s.selection instanceof NodeSelection && s.selection.node.type === nodes.image ? s.selection.node : null;
   const table = visible && isInTable(s);
   const key = link ? `l:${link.href}` : img ? `i:${img.attrs.src}` : table ? `t:${cmd.currentAlign(s)}` : '';
-  if (key === ctxKey) return;
+  if (key === ctxKey && ctxbar.firstChild) return;
   ctxKey = key;
-  ctxbar.hidden = !key;
-  if (!key) return ctxbar.replaceChildren();
+  // 这一栏常驻（空的时候显示提示），高度固定，不会因为光标进出链接、表格让正文上下跳
+  if (!key) return ctxbar.replaceChildren(h('span', { className: 'ctx-hint' }, '光标放在链接、表格或图片上时，这里会出现对应的操作'));
   const btn = (label: string, fn: () => void, cls = 'btn') => {
     const b = h('button', { type: 'button', className: cls }, label);
     b.addEventListener('mousedown', (e) => e.preventDefault());

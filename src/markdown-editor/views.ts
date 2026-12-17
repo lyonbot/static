@@ -45,6 +45,18 @@ function deleteNode(view: EditorView, getPos: () => number | undefined, node: PM
   view.focus();
 }
 
+/**
+ * 节点 spec 带 draggable 时 ProseMirror 会给整个节点视图设 draggable=true，
+ * 结果在图表上拖动画布、在文本框里拖选文字都会变成浏览器原生拖拽。这里把它锁成 false。
+ */
+function noNativeDrag(dom: HTMLElement) {
+  Object.defineProperty(dom, 'draggable', { configurable: true, get: () => false, set: () => {} });
+  dom.addEventListener('dragstart', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  });
+}
+
 /** 文本框随内容长高 */
 function autoGrow(area: HTMLTextAreaElement) {
   area.style.height = 'auto';
@@ -110,6 +122,7 @@ export const mermaidView: NodeViewConstructor = (initial, view, getPos) => {
 
   const dom = el('div', 'mmd');
   dom.contentEditable = 'false';
+  noNativeDrag(dom);
   const bar = el('div', 'mmd-bar');
   const label = el('span', 'mmd-label', 'Mermaid 图表');
   label.title = '点这里选中整个图表（可按删除键删掉）';
@@ -250,6 +263,7 @@ export function frontmatterView(formats: readonly string[]): NodeViewConstructor
     let node = initial;
     const dom = el('div', 'fm');
     dom.contentEditable = 'false';
+    noNativeDrag(dom);
     const bar = el('div', 'fm-bar');
     const label = el('span', 'fm-label', '文档属性');
     const format = el('select');
