@@ -1,7 +1,9 @@
 // 源码视图（CodeMirror）。文本和磁盘上一样逐字节保存：CRLF 文件用 \r\n 当换行，
 // 混合换行的文件只按 \n 分行（\r 留在行里显示出来），所以取回的文本永远是原样。
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { GFM, parser as mdParser } from '@lezer/markdown';
+import { GFM, parseCode, parser as mdParser } from '@lezer/markdown';
+import { classHighlighter, tags } from '@lezer/highlight';
+import { parserFor } from './highlight';
 import { defineLanguageFacet, HighlightStyle, Language, LanguageSupport, syntaxHighlighting } from '@codemirror/language';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
 import { Annotation, EditorState, type Extension, StateEffect, StateField, Transaction } from '@codemirror/state';
@@ -17,10 +19,14 @@ import {
   keymap,
   lineNumbers,
 } from '@codemirror/view';
-import { tags } from '@lezer/highlight';
 
-/** 只要 Markdown 本身的高亮（@codemirror/lang-markdown 会带上 HTML/CSS/JS 解析器，太大） */
-const mdLanguage = new Language(defineLanguageFacet({ commentTokens: { block: { open: '<!--', close: '-->' } } }), mdParser.configure(GFM), [], 'markdown');
+/** Markdown 高亮，代码块里按语言再高亮一层（和可视化那边共用 highlight.ts 的解析器） */
+const mdLanguage = new Language(
+  defineLanguageFacet({ commentTokens: { block: { open: '<!--', close: '-->' } } }),
+  mdParser.configure([GFM, parseCode({ codeParser: parserFor })]),
+  [],
+  'markdown',
+);
 const markdownSupport = () => new LanguageSupport(mdLanguage);
 
 /** 程序写进来的改动（加载、可视化编辑写回），不是用户打的字 */
@@ -136,6 +142,7 @@ export function createSourcePane(parent: HTMLElement, onUserChange: () => void, 
     search({ top: true }),
     markdownSupport(),
     syntaxHighlighting(highlight),
+    syntaxHighlighting(classHighlighter),
     EditorView.lineWrapping,
     keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
     flashField,

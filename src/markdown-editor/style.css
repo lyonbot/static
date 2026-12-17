@@ -18,6 +18,14 @@
   --cm-code: #9a3412;
   --cm-list: #205ea6;
   --shadow: 0 6px 24px rgb(0 0 0 / 0.12);
+  --hl-keyword: #8b2fc9;
+  --hl-string: #2b7a2f;
+  --hl-number: #b45309;
+  --hl-comment: #8a8883;
+  --hl-type: #0e7490;
+  --hl-prop: #205ea6;
+  --hl-def: #9a3412;
+  --hl-regexp: #c2410c;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -41,6 +49,14 @@
     --cm-code: #f0a36b;
     --cm-list: #6ea8e0;
     --shadow: 0 6px 24px rgb(0 0 0 / 0.5);
+    --hl-keyword: #c792ea;
+    --hl-string: #9ccc65;
+    --hl-number: #f7a35c;
+    --hl-comment: #85837c;
+    --hl-type: #5ccfe6;
+    --hl-prop: #82aaff;
+    --hl-def: #f0a36b;
+    --hl-regexp: #ff9e64;
   }
 }
 
@@ -318,6 +334,20 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .cb:hover .vbtn { opacity: 1; border-color: var(--border); }
 .cb pre { margin: 0; padding: 6px 14px 12px; overflow-x: auto; white-space: pre; line-height: 1.5; }
 .cb pre code { background: none; padding: 0; font-size: 0.85em; }
+
+/* 语法高亮（highlight.ts 出的 tok-* 类名）：可视化的代码块和源码视图里的代码块共用 */
+:is(.cb code, .cm-content) :is(.tok-keyword, .tok-bool, .tok-atom) { color: var(--hl-keyword); }
+:is(.cb code, .cm-content) :is(.tok-string, .tok-literal) { color: var(--hl-string); }
+:is(.cb code, .cm-content) .tok-string2 { color: var(--hl-regexp); }
+:is(.cb code, .cm-content) .tok-number { color: var(--hl-number); }
+:is(.cb code, .cm-content) .tok-comment { color: var(--hl-comment); font-style: italic; }
+:is(.cb code, .cm-content) :is(.tok-typeName, .tok-className, .tok-namespace) { color: var(--hl-type); }
+:is(.cb code, .cm-content) :is(.tok-propertyName, .tok-labelName) { color: var(--hl-prop); }
+:is(.cb code, .cm-content) :is(.tok-definition, .tok-macroName) { color: var(--hl-def); }
+:is(.cb code, .cm-content) .tok-meta { color: var(--muted); }
+:is(.cb code, .cm-content) .tok-inserted { color: var(--hl-string); background: var(--add-bg); }
+:is(.cb code, .cm-content) .tok-deleted { color: var(--danger); background: var(--del-bg); }
+:is(.cb code, .cm-content) .tok-invalid { text-decoration: underline wavy var(--danger); }
 
 /* Mermaid 图表 */
 .mmd { border: 1px solid var(--border); border-radius: 10px; background: var(--panel); white-space: normal; overflow: hidden; }

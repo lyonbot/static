@@ -7,9 +7,10 @@ import { history, redo, undo } from 'prosemirror-history';
 import { InputRule, inputRules, textblockTypeInputRule, wrappingInputRule } from 'prosemirror-inputrules';
 import { keymap } from 'prosemirror-keymap';
 import { Fragment, type Node as PMNode, type ResolvedPos, Slice } from 'prosemirror-model';
-import { type Command, EditorState, NodeSelection, Plugin, TextSelection, type Transaction } from 'prosemirror-state';
+import { type Command, EditorState, NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from 'prosemirror-state';
 import { goToNextCell, isInTable, addRowAfter, selectedRect, tableEditing } from 'prosemirror-tables';
-import { EditorView } from 'prosemirror-view';
+import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
+import { highlightCode, type Token } from './highlight';
 import * as cmd from './commands';
 import { md, nodes, schema } from './markdown';
 import { codeBlockView, frontmatterView, mermaidView, rawViews, taskItemView } from './views';
@@ -161,6 +162,35 @@ function inheritColumnAlign(): Plugin {
   });
 }
 
+// ---- 代码块语法高亮 ----------------------------------------------------------------
+/** 同一个节点对象（没改过的代码块）不重新解析 */
+const tokenCache = new WeakMap<PMNode, Token[]>();
+
+function codeDecorations(doc: PMNode): DecorationSet {
+  const decos: Decoration[] = [];
+  doc.descendants((node, pos) => {
+    if (node.type !== nodes.code_block) return !node.isTextblock;
+    let toks = tokenCache.get(node);
+    if (!toks) tokenCache.set(node, (toks = highlightCode(node.textContent, node.attrs.info as string)));
+    for (const t of toks) decos.push(Decoration.inline(pos + 1 + t.from, pos + 1 + t.to, { class: t.cls }));
+    return false;
+  });
+  return DecorationSet.create(doc, decos);
+}
+
+const codeHighlightKey = new PluginKey<DecorationSet>('codeHighlight');
+
+function codeHighlight(): Plugin {
+  return new Plugin<DecorationSet>({
+    key: codeHighlightKey,
+    state: {
+      init: (_c, state) => codeDecorations(state.doc),
+      apply: (tr, set) => (tr.docChanged ? codeDecorations(tr.doc) : set),
+    },
+    props: { decorations: (state) => codeHighlightKey.getState(state) },
+  });
+}
+
 // ---- 剪贴板：纯文本按 Markdown 粘贴，复制出去的纯文本是 Markdown ----------------------------
 function parseMarkdownSlice(text: string, $ctx: ResolvedPos): Slice {
   if ($ctx.parent.type.spec.code) return new Slice(Fragment.from(schema.text(text)), 0, 0);
@@ -248,6 +278,7 @@ export function createVisualEditor(opts: VisualEditorOptions): VisualEditor {
     keymap(baseKeymap),
     dropCursor({ color: 'var(--accent)', width: 2 }),
     gapCursor(),
+    codeHighlight(),
   ];
 
   const view: EditorView = new EditorView(opts.parent, {

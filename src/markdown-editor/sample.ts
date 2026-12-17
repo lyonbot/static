@@ -47,6 +47,17 @@ flowchart LR
 
 > 小技巧：输入 \`# \` 变标题，\`- \` 变列表，\`> \` 变引用；输入三个反引号加语言名（比如 js）再按空格或回车，变成代码块。
 
+## 代码
+
+代码块按语言高亮，左上角的框里可以改语言：
+
+\`\`\`ts
+// 源码是唯一的真相：可视化编辑只把改动的那几处写回去
+function patch(source: string, edits: Edit[]): string {
+  return edits.reduceRight((s, e) => s.slice(0, e.from) + e.insert + s.slice(e.to), source);
+}
+\`\`\`
+
 [home]: https://lyonbot.github.io/prosemirror-lossless-markdown/ "prosemirror-lossless-markdown"
 `;
 
