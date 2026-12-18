@@ -29,6 +29,7 @@ const LS = {
   view: 'markdown-editor:view',
   last: 'markdown-editor:last',
   drawer: 'markdown-editor:drawer',
+  width: 'markdown-editor:width',
 };
 const lsGet = (k: string) => {
   try {
@@ -1013,6 +1014,23 @@ const actions: Record<string, () => void> = {
   frontmatter: addFrontmatter,
   help: openHelp,
 };
+// 内容宽度（普通 / 宽 / 全宽）：点了不关菜单，马上能看到效果
+type PageWidth = 'normal' | 'wide' | 'full';
+const widthSeg = $('widthSeg');
+function setPageWidth(wd: PageWidth, persist = true) {
+  app.dataset.width = wd;
+  for (const b of widthSeg.querySelectorAll<HTMLButtonElement>('button')) b.setAttribute('aria-checked', String(b.dataset.width === wd));
+  if (persist) lsSet(LS.width, wd);
+}
+widthSeg.addEventListener('click', (e) => {
+  const b = (e.target as Element).closest<HTMLButtonElement>('button[data-width]');
+  if (b) setPageWidth(b.dataset.width as PageWidth);
+});
+{
+  const saved = lsGet(LS.width);
+  setPageWidth(saved === 'wide' || saved === 'full' ? saved : 'normal', false);
+}
+
 menu.addEventListener('click', (e) => {
   const b = (e.target as Element).closest<HTMLButtonElement>('button[data-act]');
   if (!b) return;

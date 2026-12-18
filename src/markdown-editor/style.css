@@ -167,6 +167,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .menu button:hover, .menu button:focus-visible { background: var(--panel-2); outline: none; }
 .menu kbd { margin-left: auto; padding-left: 16px; color: var(--muted); font: 12px ui-monospace, monospace; }
 .menu hr { border: none; border-top: 1px solid var(--border); margin: 4px 2px; }
+.menu-row { display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 10px; }
+.menu-row > span { flex: 1; }
+.menu .seg button { display: inline-block; width: auto; padding: 4px 10px; font-size: 13px; color: var(--muted); }
+.menu .seg button:hover { background: color-mix(in srgb, var(--panel) 60%, transparent); }
+.menu .seg button[aria-checked="true"] { background: var(--panel); color: var(--fg); }
 
 /* ---- 工具栏 ---- */
 .toolbar {
@@ -277,12 +282,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .cm-mirror { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 
 .page {
-  max-width: 820px;
+  max-width: var(--page-width, 820px);
   margin: 0 auto;
   padding: 28px 40px 40vh;
 }
 @media (max-width: 640px) { .page { padding: 16px 16px 40vh; } }
 .app[data-view="split"] .page { padding: 20px 28px 40vh; }
+/* 内容宽度：菜单里选，存在 localStorage */
+.app[data-width="wide"] { --page-width: 1200px; }
+.app[data-width="full"] { --page-width: none; }
 
 /* ---- 正文排版 ---- */
 .md-body { outline: none; font-size: 16px; line-height: 1.75; overflow-wrap: break-word; word-break: break-word; white-space: pre-wrap; min-height: 50vh; }
