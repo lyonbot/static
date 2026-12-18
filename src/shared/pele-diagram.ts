@@ -15,8 +15,6 @@ import { mount, parse, type Mounted, type MountOptions, type RenderResult } from
 import './pele-diagram.css';
 
 export interface PeleDiagramOptions {
-  /** 最小缩放（相对适配大小的倍数）。pele 只有放大到适配以上才能拖动，所以默认 1.05。设为 1 表示不限制。 */
-  minZoom?: number;
   /** 最大缩放倍数，默认 6 */
   maxScale?: number;
   /**
@@ -46,7 +44,7 @@ export interface PeleDiagram {
   render(text: string): boolean;
   /** 回到默认缩放 */
   resetView(): void;
-  /** 容器大小变了以后调用：重新适配并回到最小缩放 */
+  /** 容器大小变了以后调用：重新适配，回到整张可见 */
   refresh(): void;
   /** 清掉高亮 */
   clearHighlight(): void;
@@ -58,7 +56,6 @@ export interface PeleDiagram {
 const TAP_SLOP = 8;
 
 export function createPeleDiagram(element: HTMLElement, options: PeleDiagramOptions = {}): PeleDiagram {
-  const minZoom = options.minZoom ?? 1.05;
   const wheelMode = options.wheel ?? 'zoom';
   const wheelTarget = options.wheelTarget ?? element;
   const highlightOn = options.highlight ?? true;
@@ -67,7 +64,6 @@ export function createPeleDiagram(element: HTMLElement, options: PeleDiagramOpti
 
   let mounted: Mounted | null = null;
   let lastRendered: string | null = null; // 上次交给 pele 的源码
-  let resizeObserver: ResizeObserver | null = null;
   const cleanups: Array<() => void> = [];
   const listen = <K extends keyof HTMLElementEventMap>(
     target: HTMLElement | Window,
@@ -80,21 +76,8 @@ export function createPeleDiagram(element: HTMLElement, options: PeleDiagramOpti
   };
 
   // ---- 缩放 ---------------------------------------------------------------
-  function applyDefaultZoom() {
-    const z = mounted?.zoom;
-    if (z && minZoom > 1) z.zoomTo(z.fit * minZoom);
-  }
-  // pele 缩小时（滚轮、捏合、按钮、按键）会弹回适配大小，那样就拖不动了。低于最小缩放就推回去。
-  function keepMinZoom() {
-    const z = mounted?.zoom;
-    if (z && minZoom > 1 && z.scale < z.fit * minZoom) z.zoomTo(z.fit * minZoom);
-  }
-  if (minZoom > 1) {
-    for (const type of ['wheel', 'pointerup', 'pointercancel', 'click', 'keydown'] as const) {
-      // 冒泡到 window 时 pele 自己的处理已经跑完了
-      listen(window, type, () => setTimeout(keepMinZoom, 0));
-    }
-  }
+  // 默认缩放下整张图放得下（pele-diagram.css 让 SVG 在容器里等比缩小并居中），这时不需要拖动；
+  // 放大以后 pele 自己支持拖动平移，缩小到底会弹回这个「整张可见」的状态。
 
   // pele 只认 Ctrl/⌘ + 滚轮（触控板捏合的约定）。'zoom' 模式下把普通滚轮转成 Ctrl + 滚轮发给图表，
   // 这样在光标处缩放。转发的事件带 ctrlKey，所以不会被这里再处理一次。
@@ -228,13 +211,9 @@ export function createPeleDiagram(element: HTMLElement, options: PeleDiagramOpti
         onError: options.onError,
         ...options.mountOptions,
       });
-      // 在 mount() 之后创建，才会排在 pele 自己的 ResizeObserver（会把缩放重置成适配）后面执行
-      resizeObserver = new ResizeObserver(applyDefaultZoom);
-      resizeObserver.observe(element);
     } else {
       mounted.update(text);
     }
-    applyDefaultZoom();
     return true;
   }
 
@@ -250,22 +229,16 @@ export function createPeleDiagram(element: HTMLElement, options: PeleDiagramOpti
     },
     render,
     resetView() {
-      if (mounted?.zoom) {
-        mounted.zoom.reset();
-        applyDefaultZoom();
-      }
+      mounted?.zoom?.reset();
     },
     refresh() {
       mounted?.zoom?.refresh();
-      applyDefaultZoom();
     },
     clearHighlight() {
       setHighlight([], [], '');
     },
     destroy() {
       for (const off of cleanups.splice(0)) off();
-      resizeObserver?.disconnect();
-      resizeObserver = null;
       mounted?.destroy();
       mounted = null;
       lastRendered = null;

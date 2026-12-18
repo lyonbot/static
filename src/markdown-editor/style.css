@@ -366,7 +366,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .mmd-bar, .fm-bar { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--border); background: var(--panel-2); flex-wrap: wrap; font-size: 13px; }
 .mmd-label, .fm-label { font-weight: 600; font-size: 13px; cursor: pointer; padding: 0 4px; }
 .mmd-bar .vbtn { padding: 2px 8px; font-size: 12px; }
-.mmd-stage { position: relative; height: clamp(220px, 46vh, 440px); touch-action: none; resize: vertical; overflow: hidden; min-height: 160px; }
+.mmd-stage { position: relative; height: clamp(220px, 46vh, 440px); resize: vertical; overflow: hidden; min-height: 160px; }
 .mmd.empty .mmd-stage { height: 80px; }
 .mmd-hint { padding: 2px 10px 6px; font-size: 12px; color: var(--muted); }
 @media (pointer: coarse) { .mmd-hint { display: none; } }
@@ -388,11 +388,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .mmd-actions { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
 .mmd-tip { font-size: 12px; color: var(--muted); }
-.mmd-full { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: var(--bg); outline: none; }
-.mmd-full > .mmd-bar { padding: calc(8px + env(safe-area-inset-top)) 10px 8px; }
+.mmd-full {
+  position: fixed; inset: 0; z-index: 1000;
+  display: flex; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  background: rgb(0 0 0 / 0.55);
+  animation: mmd-full-in 0.14s ease-out;
+}
+@keyframes mmd-full-in { from { opacity: 0; } }
+.mmd-full-panel { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--panel); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); outline: none; }
+@media (max-width: 640px) { .mmd-full { padding: 0; } .mmd-full-panel { border-radius: 0; } }
 .mmd-full-hint { font-size: 12px; color: var(--muted); margin-left: 6px; }
 @media (pointer: coarse) { .mmd-full-hint { display: none; } }
-.mmd-full-stage { flex: 1; height: auto; min-height: 0; resize: none; padding-bottom: env(safe-area-inset-bottom); }
+.mmd-full-stage { flex: 1; height: auto; min-height: 0; resize: none; }
 
 /* front matter */
 .fm { border: 1px dashed var(--border); border-radius: 10px; overflow: hidden; white-space: normal; }

@@ -3,3 +3,10 @@
 .pele-diagram svg.pele .hl-edge path:not(.pele-marker) { stroke-width: 3.5px; }
 .pele-diagram svg.pele .hl-edge text { font-weight: 600; }
 .pele-diagram svg.pele .hl-node > :not(text) { stroke-width: 3px; }
+
+/* 默认缩放：整张图等比缩到容器里放得下，并居中（pele 自己只按宽度适配、靠左上角放）。
+   放大时 pele 会把 SVG 撑满容器并写上 max-width: none，这时不再限制高度。容器需要有确定的高度。 */
+.pele-diagram { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.pele-diagram > svg.pele { flex: none; }
+.pele-diagram > svg.pele:not([style*="max-width: none"]) { width: auto; max-height: 100%; }
+.pele-diagram > pre { align-self: stretch; }
