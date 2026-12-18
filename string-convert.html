@@ -264,11 +264,11 @@
   <label id="modeLabel">Mode</label>
   <div class="seg" role="group" aria-labelledby="modeLabel">
     <button type="button" data-mode="base64" aria-pressed="true">base64</button>
+    <button type="button" data-mode="yaml-json" aria-pressed="false">yaml-json</button>
     <button type="button" data-mode="json-string" aria-pressed="false">json-string</button>
     <button type="button" data-mode="jsonl-json" aria-pressed="false">jsonl-json</button>
     <button type="button" data-mode="query-yaml" aria-pressed="false">query-yaml</button>
     <button type="button" data-mode="uri" aria-pressed="false">encodeURIComponent</button>
-    <button type="button" data-mode="yaml-json" aria-pressed="false">yaml-json</button>
     <button type="button" data-mode="js" aria-pressed="false">JS minify / beautify</button>
   </div>
   <select id="jsEngine" class="js-engine" hidden aria-label="JS engine" title="auto: Babel only for TS-only syntax, esbuild otherwise. babel: always Babel for beautify. esbuild: always esbuild, types stripped. Minify always uses esbuild.">
