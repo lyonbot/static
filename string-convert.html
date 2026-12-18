@@ -264,7 +264,7 @@
   <label id="modeLabel">Mode</label>
   <div class="seg" role="group" aria-labelledby="modeLabel">
     <button type="button" data-mode="base64" aria-pressed="true">base64</button>
-    <button type="button" data-mode="yaml-json" aria-pressed="false">yaml-json</button>
+    <button type="button" data-mode="json-yaml" aria-pressed="false">json-yaml</button>
     <button type="button" data-mode="json-string" aria-pressed="false">json-string</button>
     <button type="button" data-mode="jsonl-json" aria-pressed="false">jsonl-json</button>
     <button type="button" data-mode="query-yaml" aria-pressed="false">query-yaml</button>
@@ -337,18 +337,20 @@
       toRight: s => decodeURIComponent(s),
       toLeft: s => encodeURIComponent(s),
     },
-    'yaml-json': {
-      names: ['YAML', 'JSON'],
-      hl: ['yaml', 'json'],
-      repair: [null, repairJSON],
+    'json-yaml': {
+      names: ['JSON', 'YAML'],
+      hl: ['json', 'yaml'],
+      repair: [repairJSON, null],
+      // JSON -> YAML
       toRight: s => {
+        if (!window.jsyaml) throw new Error('js-yaml failed to load from CDN');
+        return jsyaml.dump(JSON.parse(s), { indent: 2, lineWidth: -1, noRefs: true });
+      },
+      // YAML -> pretty-printed JSON
+      toLeft: s => {
         if (!window.jsyaml) throw new Error('js-yaml failed to load from CDN');
         const v = jsyaml.load(s);
         return v === undefined ? '' : JSON.stringify(v, null, 2);
-      },
-      toLeft: s => {
-        if (!window.jsyaml) throw new Error('js-yaml failed to load from CDN');
-        return jsyaml.dump(JSON.parse(s), { indent: 2, lineWidth: -1, noRefs: true });
       },
     },
     'jsonl-json': {
