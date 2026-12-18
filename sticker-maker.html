@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <script>if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('sw.js') })</script>
 <title>表情包工具</title>
-<meta name="description" content="导入图片或新建空白画布，去背景、橡皮擦、画笔、描边、削边、裁剪、量化色板，下载或复制 PNG 表情包">
+<meta name="description" content="导入图片或新建空白画布，去背景、橡皮擦、画笔、加文字、描边、削边、裁剪、量化色板，下载或复制 PNG 表情包">
 <style>
   :root {
     --bg: #f4f5f8;
@@ -354,7 +354,7 @@
   }
   .toolbar::-webkit-scrollbar { display: none; }
   .toolbar button {
-    flex: 1 0 48px;
+    flex: 1 0 42px;
     flex-direction: column;
     gap: 1px;
     min-height: 54px;
@@ -372,6 +372,40 @@
   @media (min-width: 760px) {
     .toolbar button { font-size: 13px; }
   }
+
+  /* 文字工具 */
+  .text-row { display: flex; align-items: stretch; gap: 8px; }
+  #textInput {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    max-height: 112px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+    color: var(--fg);
+    font: inherit;
+    font-size: 16px; /* iOS 聚焦时不自动放大 */
+    line-height: 1.4;
+    resize: none;
+    white-space: pre;
+    overflow: auto;
+  }
+  #textInput:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .text-row button { min-height: 44px; padding: 4px 14px; font-size: 14px; }
+  #textTabs button { position: relative; }
+  #textTabs button.lit::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .ttab { display: flex; flex-direction: column; gap: 8px; }
 </style>
 </head>
 <body>
@@ -391,6 +425,7 @@
     <symbol id="i-erode" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M4 4l3.5 3.5M20 4l-3.5 3.5M4 20l3.5-3.5M20 20l-3.5-3.5"/><path d="M7.5 4.5v3h-3M16.5 4.5v3h3M7.5 19.5v-3h-3M16.5 19.5v-3h3"/></symbol>
     <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></symbol>
     <symbol id="i-palette" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></symbol>
+    <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 7V5h14v2"/><path d="M12 5v14"/><path d="M9 19h6"/></symbol>
     <symbol id="i-pipette" viewBox="0 0 24 24"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></symbol>
   </defs>
 </svg>
@@ -518,6 +553,77 @@
         </div>
       </div>
 
+      <!-- 文字 -->
+      <div class="pane" data-pane="text" hidden>
+        <div class="text-row">
+          <textarea id="textInput" rows="1" placeholder="输入文字，回车换行" wrap="off" spellcheck="false" autocomplete="off"></textarea>
+          <button class="primary" id="textApplyBtn" disabled>应用</button>
+        </div>
+        <div class="row">
+          <div class="seg" id="textTabs">
+            <button class="on" data-ttab="fill">文字</button>
+            <button data-ttab="stroke">描边</button>
+            <button data-ttab="bg">底色</button>
+            <button data-ttab="style">样式</button>
+          </div>
+        </div>
+        <div class="ttab" data-tpanel="fill">
+          <div class="swatches" id="textColorSw"></div>
+          <div class="row">
+            <span class="lbl">大小</span>
+            <input type="range" id="textSize" min="6" max="256" value="48">
+            <span class="val" id="textSizeVal">48px</span>
+          </div>
+        </div>
+        <div class="ttab" data-tpanel="stroke" hidden>
+          <div class="row">
+            <label class="chk"><input type="checkbox" id="textStrokeOn" checked> 描边</label>
+            <div class="swatches" id="textStrokeSw"></div>
+          </div>
+          <div class="row">
+            <span class="lbl">粗细</span>
+            <input type="range" id="textStrokeW" min="2" max="40" value="12">
+            <span class="val" id="textStrokeWVal"></span>
+          </div>
+        </div>
+        <div class="ttab" data-tpanel="bg" hidden>
+          <div class="row">
+            <label class="chk"><input type="checkbox" id="textBgOn"> 底色</label>
+            <div class="swatches" id="textBgSw"></div>
+          </div>
+          <div class="row">
+            <div class="seg" id="textBgMode">
+              <button class="on" data-mode="block">整块</button>
+              <button data-mode="line">逐行</button>
+            </div>
+            <span class="lbl">不透明</span>
+            <input type="range" id="textBgAlpha" min="10" max="100" value="100">
+            <span class="val" id="textBgAlphaVal">100%</span>
+          </div>
+        </div>
+        <div class="ttab" data-tpanel="style" hidden>
+          <div class="row">
+            <div class="seg" id="textFont">
+              <button class="on" data-font="sans">黑体</button>
+              <button data-font="round">圆体</button>
+              <button data-font="serif">宋体</button>
+              <button data-font="kai">楷体</button>
+            </div>
+            <label class="chk"><input type="checkbox" id="textBold" checked> 粗体</label>
+          </div>
+          <div class="row">
+            <div class="seg" id="textAlign">
+              <button data-align="left">左</button>
+              <button class="on" data-align="center">中</button>
+              <button data-align="right">右</button>
+            </div>
+            <span class="lbl">角度</span>
+            <input type="range" id="textAngle" min="-180" max="180" value="0">
+            <span class="val" id="textAngleVal">0°</span>
+          </div>
+        </div>
+      </div>
+
       <!-- 描边 -->
       <div class="pane" data-pane="outline" hidden>
         <div class="row">
@@ -591,6 +697,7 @@
       <button data-tool="fill" class="on"><svg class="i"><use href="#i-wand"/></svg>消除</button>
       <button data-tool="eraser"><svg class="i"><use href="#i-eraser"/></svg>橡皮擦</button>
       <button data-tool="brush"><svg class="i"><use href="#i-brush"/></svg>画笔</button>
+      <button data-tool="text"><svg class="i"><use href="#i-text"/></svg>文字</button>
       <span class="tsep"></span>
       <button data-tool="outline"><svg class="i"><use href="#i-outline"/></svg>描边</button>
       <button data-tool="erode"><svg class="i"><use href="#i-erode"/></svg>削边</button>
@@ -611,13 +718,14 @@
     fill: '点一下图片，消除相似颜色 · 单指拖动平移，双指缩放',
     eraser: '单指拖动擦除 · 双指缩放平移',
     brush: '单指拖动画画 · 双指缩放平移',
+    text: '在下方输入文字 · 拖文字移动，拖右下角圆点缩放旋转，点空白处把文字放过去',
     outline: '调整颜色和粗细，画面实时预览，满意后点「应用」',
     erode: '去掉贴着透明区的边缘像素，可清掉抠图残留的杂边',
     crop: '拖动框的四角或四边调整范围，拖框内可移动',
     quant: '把整张图的颜色减少到指定数目（中位切分 + k-means 优化）',
   };
   const PARAM_TOOLS = new Set(['outline', 'erode', 'quant']);
-  const TOOL_NAMES = { outline: '描边', erode: '削边', quant: '量化色板' };
+  const TOOL_NAMES = { outline: '描边', erode: '削边', quant: '量化色板', text: '文字' };
   const BRUSH_PRESETS = [
     ['#000000', '黑'], ['#ffffff', '白'], ['#ff3b30', '红'], ['#ff9500', '橙'],
     ['#ffcc00', '黄'], ['#34c759', '绿'], ['#00c7be', '青'], ['#007aff', '蓝'],
@@ -803,6 +911,7 @@
     history = [];
     redoStack = [];
     updateUndo();
+    ts.placed = false;
     showView('editor');
     resizeView();
     fitView();
@@ -898,6 +1007,7 @@
     vctx.drawImage(src, x, y, dw, dh);
 
     if (tool === 'crop') drawCropOverlay();
+    if (tool === 'text') drawTextOverlay();
 
     if (hover && (tool === 'brush' || tool === 'eraser') && !picking) {
       const r = Math.max(1.5, (tool === 'brush' ? +brushRange.value : +eraserRange.value) * scale / 2);
@@ -911,7 +1021,7 @@
       vctx.arc(hover.x, hover.y, r, 0, Math.PI * 2);
       vctx.stroke();
     }
-    badge.hidden = !(pending && !comparing);
+    badge.hidden = !((pending && !comparing) || textActive());
   }
 
   // 画布区尺寸变化（面板换高、软键盘、地址栏收放等）时同步位图尺寸，保持画面中心不动
@@ -965,6 +1075,14 @@
       } else if (tool === 'brush' || tool === 'eraser') {
         gesture = 'draw';
         beginStroke(p);
+      } else if (tool === 'text') {
+        const h = hitText(p);
+        if (h) {
+          gesture = 'text';
+          beginTextDrag(h, p);
+        } else {
+          gesture = 'pan';
+        }
       } else if (tool === 'crop') {
         const h = hitCrop(p);
         if (h) {
@@ -981,6 +1099,7 @@
       tap = null;
       cancelStroke();
       if (cropDrag) { crop = cropDrag.rect; cropDrag = null; updateCropInfo(); }
+      if (textDrag) { cancelTextDrag(); render(); }
       gesture = null;
       if (ptrs.size === 2) startPinch();
     }
@@ -999,6 +1118,10 @@
     if (e.pointerType === 'mouse') {
       hover = localPos(e);
       if (!ptrs.size && (tool === 'brush' || tool === 'eraser')) render();
+      if (!ptrs.size && tool === 'text') {
+        const h = spaceDown ? null : hitText(hover);
+        view.style.cursor = h === 'handle' ? 'nwse-resize' : h === 'move' ? 'move' : '';
+      }
     }
     if (!ptrs.has(e.pointerId)) return;
     const p = localPos(e);
@@ -1010,6 +1133,7 @@
       if (gesture === 'draw') strokeTo(p);
       else if (gesture === 'pick') pickAt(p, false);
       else if (gesture === 'crop') dragCrop(p);
+      else if (gesture === 'text') dragText(p);
       else if (gesture === 'pan') {
         tx += p.x - prev.x;
         ty += p.y - prev.y;
@@ -1038,9 +1162,24 @@
     if (canTap) commitStroke(); else cancelStroke();
     if (gesture === 'pick' && canTap) pickAt(p, true);
     if (cropDrag) cropDrag = null;
+    if (textDrag) {
+      if (!canTap) cancelTextDrag();
+      textDrag = null;
+      render();
+    }
     if (ptrs.size === 0) {
-      if (canTap && tool === 'fill' && gesture === 'pan' && tap && !multi && !tap.moved && performance.now() - tap.t < 500) {
+      const isTap = canTap && tap && !multi && !tap.moved && performance.now() - tap.t < 500;
+      if (isTap && tool === 'fill' && gesture === 'pan') {
         fillAt(p.x, p.y);
+      } else if (isTap && tool === 'text' && gesture === 'pan') {
+        // 点空白处：把文字中心移到这里
+        const q = toImg(p);
+        ts.x = q.x;
+        ts.y = q.y;
+        render();
+        if (!textActive()) toast('文字会放在这里，先在下方输入');
+      } else if (isTap && tool === 'text' && gesture === 'text') {
+        textInput.focus();
       }
       tap = null;
       multi = false;
@@ -1076,7 +1215,7 @@
   // 键盘：Ctrl+Z 撤销，Ctrl+Shift+Z / Ctrl+Y 重做，按住空格拖动平移
   window.addEventListener('keydown', e => {
     if (!editorView.classList.contains('active')) return;
-    if (e.target.matches && e.target.matches('input[type="number"], input[type="text"]')) return;
+    if (e.target.matches && e.target.matches('input[type="number"], input[type="text"], textarea')) return;
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === 'z') {
       e.preventDefault();
@@ -1122,6 +1261,8 @@
     restore(img);
     tx += dx * scale;
     ty += dy * scale;
+    ts.x -= dx;
+    ts.y -= dy;
     afterChange();
     if (msg) toast(msg);
   }
@@ -1140,6 +1281,8 @@
     restore(e.img);
     tx -= e.dx * scale;
     ty -= e.dy * scale;
+    ts.x += e.dx;
+    ts.y += e.dy;
     updateUndo();
     afterChange();
     toast('已撤销');
@@ -1152,6 +1295,8 @@
     restore(e.img);
     tx += e.dx * scale;
     ty += e.dy * scale;
+    ts.x -= e.dx;
+    ts.y -= e.dy;
     updateUndo();
     afterChange();
     toast('已重做');
@@ -1911,6 +2056,336 @@
     render();
   });
 
+  // ---------- 文字 ----------
+  // 文字先作为浮层预览（可拖动、缩放、旋转），点「应用」才画进图片。
+  // 位置 (x, y) 是文字块中心在图片上的坐标；换行只看用户输入的回车，不自动折行。
+  const FONTS = {
+    sans: 'system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+    round: '"Yuanti SC", "YouYuan", "Arial Rounded MT Bold", "PingFang SC", "Microsoft YaHei", sans-serif',
+    serif: '"Songti SC", "STSong", "SimSun", "Noto Serif CJK SC", serif',
+    kai: '"Kaiti SC", "STKaiti", "KaiTi", "BiauKai", serif',
+  };
+  const textInput = $('textInput');
+  const textApplyBtn = $('textApplyBtn');
+  const textSizeRange = $('textSize');
+  const textStrokeOn = $('textStrokeOn');
+  const textStrokeW = $('textStrokeW');
+  const textBgOn = $('textBgOn');
+  const textBgAlpha = $('textBgAlpha');
+  const textBold = $('textBold');
+  const textAngleRange = $('textAngle');
+  const ts = {
+    placed: false, x: 0, y: 0, size: 48, angle: 0,
+    color: '#ffffff', stroke: '#000000', bg: '#ffffff',
+    bgMode: 'block', font: 'sans', align: 'center',
+  };
+  let textDrag = null;   // { kind: 'move' | 'handle', ... }
+
+  const textValue = () => textInput.value.replace(/\r\n?/g, '\n');
+  const textActive = () => tool === 'text' && textValue().trim() !== '';
+
+  function makeColorRow(el, initial, onPick) {
+    const custom = document.createElement('label');
+    custom.className = 'sw custom';
+    custom.title = '自定义颜色';
+    const inp = document.createElement('input');
+    inp.type = 'color';
+    inp.value = initial;
+    custom.appendChild(inp);
+    el.appendChild(custom);
+    for (const [c, name] of BRUSH_PRESETS) {
+      const b = document.createElement('button');
+      b.className = 'sw';
+      b.style.setProperty('--c', c);
+      b.dataset.color = c;
+      b.title = name;
+      b.setAttribute('aria-label', name);
+      el.appendChild(b);
+    }
+    const set = (c, fromCustom) => {
+      c = c.toLowerCase();
+      let matched = false;
+      el.querySelectorAll('.sw[data-color]').forEach(b => {
+        const on = !fromCustom && b.dataset.color === c;
+        b.classList.toggle('on', on);
+        if (on) matched = true;
+      });
+      custom.classList.toggle('on', !matched);
+      if (!matched) custom.style.setProperty('--c', c);
+      return c;
+    };
+    el.addEventListener('click', e => {
+      const b = e.target.closest('.sw[data-color]');
+      if (b) onPick(set(b.dataset.color));
+    });
+    inp.addEventListener('input', () => onPick(set(inp.value, true)));
+    set(initial);
+  }
+
+  // 文字块排版（图片像素）：每行宽度、块宽高、行高、描边宽度、底色内边距
+  function textLayout(ctx) {
+    const lines = textValue().split('\n');
+    const size = ts.size;
+    ctx.font = `${textBold.checked ? 700 : 400} ${size}px ${FONTS[ts.font]}`;
+    const sw = textStrokeOn.checked ? Math.max(1, size * +textStrokeW.value / 100) : 0;
+    const lh = size * 1.25 + sw;
+    const widths = lines.map(l => ctx.measureText(l).width);
+    const w = Math.max(1, ...widths);
+    const h = lh * lines.length;
+    const padX = size * 0.3 + sw, padY = size * 0.15 + sw / 2;
+    return { lines, widths, w, h, lh, sw, padX, padY, size };
+  }
+  // 文字块外框半宽 / 半高（含底色或描边），用于命中检测和手柄位置
+  function textExtent(L) {
+    const ex = textBgOn.checked ? L.padX : L.sw + L.size * 0.1;
+    const ey = textBgOn.checked ? L.padY : L.sw + L.size * 0.05;
+    return { hw: L.w / 2 + ex, hh: L.h / 2 + ey };
+  }
+  function roundRectPath(ctx, x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.arcTo(x + w, y, x + w, y + r, r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+    ctx.lineTo(x + r, y + h);
+    ctx.arcTo(x, y + h, x, y + h - r, r);
+    ctx.lineTo(x, y + r);
+    ctx.arcTo(x, y, x + r, y, r);
+    ctx.closePath();
+  }
+  // 在 ctx 当前坐标系（图片像素）里画出文字块
+  function drawTextBlock(ctx) {
+    const L = textLayout(ctx);
+    const align = ts.align;
+    const lineX = i => align === 'left' ? -L.w / 2 : align === 'right' ? L.w / 2 : 0;
+    const lineLeft = i => align === 'left' ? -L.w / 2 : align === 'right' ? L.w / 2 - L.widths[i] : -L.widths[i] / 2;
+    const lineY = i => -L.h / 2 + L.lh * (i + 0.5);
+    ctx.save();
+    ctx.translate(ts.x, ts.y);
+    ctx.rotate(ts.angle * Math.PI / 180);
+    if (textBgOn.checked) {
+      ctx.globalAlpha = +textBgAlpha.value / 100;
+      ctx.fillStyle = ts.bg;
+      ctx.beginPath();
+      if (ts.bgMode === 'line') {
+        const n = L.lines.length;
+        L.lines.forEach((l, i) => {
+          if (!l.trim()) return;
+          const top = lineY(i) - L.lh / 2 - (i === 0 ? L.padY : 0);
+          const bot = lineY(i) + L.lh / 2 + (i === n - 1 ? L.padY : 0);
+          roundRectPath(ctx, lineLeft(i) - L.padX, top, L.widths[i] + L.padX * 2, bot - top, L.size * 0.22);
+        });
+      } else {
+        roundRectPath(ctx, -L.w / 2 - L.padX, -L.h / 2 - L.padY, L.w + L.padX * 2, L.h + L.padY * 2, L.size * 0.28);
+      }
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.textAlign = align;
+    ctx.textBaseline = 'middle';
+    if (L.sw) {
+      ctx.strokeStyle = ts.stroke;
+      ctx.lineWidth = L.sw * 2; // 只露出字外侧那一半
+      ctx.lineJoin = 'round';
+      ctx.miterLimit = 2;
+      L.lines.forEach((l, i) => ctx.strokeText(l, lineX(i), lineY(i)));
+    }
+    ctx.fillStyle = ts.color;
+    L.lines.forEach((l, i) => ctx.fillText(l, lineX(i), lineY(i)));
+    ctx.restore();
+    return L;
+  }
+
+  // 屏幕坐标 ↔ 文字块局部坐标（未旋转、以中心为原点，图片像素）
+  function toTextLocal(p) {
+    const q = toImg(p);
+    const a = -ts.angle * Math.PI / 180;
+    const dx = q.x - ts.x, dy = q.y - ts.y;
+    return { x: dx * Math.cos(a) - dy * Math.sin(a), y: dx * Math.sin(a) + dy * Math.cos(a) };
+  }
+  function textLocalToScreen(lx, ly) {
+    const a = ts.angle * Math.PI / 180;
+    const ix = ts.x + lx * Math.cos(a) - ly * Math.sin(a);
+    const iy = ts.y + lx * Math.sin(a) + ly * Math.cos(a);
+    return { x: tx + ix * scale, y: ty + iy * scale };
+  }
+  function textHandlePos() {
+    const { hw, hh } = textExtent(textLayout(wctx));
+    return textLocalToScreen(hw, hh);
+  }
+  function hitText(p) {
+    if (!textActive()) return null;
+    if (dist(p, textHandlePos()) < 24) return 'handle';
+    const { hw, hh } = textExtent(textLayout(wctx));
+    const m = 10 / scale;
+    const l = toTextLocal(p);
+    if (Math.abs(l.x) <= hw + m && Math.abs(l.y) <= hh + m) return 'move';
+    return null;
+  }
+  function beginTextDrag(kind, p) {
+    const c = { x: tx + ts.x * scale, y: ty + ts.y * scale };
+    textDrag = {
+      kind, start: toImg(p), orig: { x: ts.x, y: ts.y, size: ts.size, angle: ts.angle },
+      v0: { x: p.x - c.x, y: p.y - c.y },
+    };
+  }
+  function dragText(p) {
+    if (!textDrag) return;
+    const o = textDrag.orig;
+    if (textDrag.kind === 'move') {
+      const q = toImg(p);
+      ts.x = o.x + q.x - textDrag.start.x;
+      ts.y = o.y + q.y - textDrag.start.y;
+    } else {
+      // 右下角手柄：以文字中心为轴，同时缩放和旋转
+      const c = { x: tx + o.x * scale, y: ty + o.y * scale };
+      const v = { x: p.x - c.x, y: p.y - c.y };
+      const d0 = Math.hypot(textDrag.v0.x, textDrag.v0.y), d1 = Math.hypot(v.x, v.y);
+      if (d0 > 1) setTextSize(o.size * d1 / d0);
+      let ang = o.angle + (Math.atan2(v.y, v.x) - Math.atan2(textDrag.v0.y, textDrag.v0.x)) * 180 / Math.PI;
+      ang = ((ang + 540) % 360) - 180;
+      const snap = Math.round(ang / 90) * 90;
+      if (Math.abs(ang - snap) < 4) ang = snap; // 靠近 0° / 90° 时吸附
+      setTextAngle(ang);
+    }
+    render();
+  }
+  function cancelTextDrag() {
+    if (!textDrag) return;
+    Object.assign(ts, textDrag.orig);
+    setTextSize(ts.size);
+    setTextAngle(ts.angle);
+    textDrag = null;
+  }
+
+  function setTextSize(v) {
+    ts.size = clamp(Math.round(v), 6, 4000);
+    if (ts.size > +textSizeRange.max) textSizeRange.max = String(ts.size);
+    textSizeRange.value = String(ts.size);
+    $('textSizeVal').textContent = ts.size + 'px';
+    updateStrokeVal();
+  }
+  function setTextAngle(v) {
+    ts.angle = Math.round(v);
+    if (ts.angle === -180) ts.angle = 180;
+    textAngleRange.value = String(ts.angle);
+    $('textAngleVal').textContent = ts.angle + '°';
+  }
+  function updateStrokeVal() {
+    $('textStrokeWVal').textContent = Math.max(1, Math.round(ts.size * +textStrokeW.value / 100)) + 'px';
+  }
+  // 新图片 / 新画布第一次用文字工具时：放在下方居中，字号约为短边的 12%
+  function placeTextDefault() {
+    const W = work.width, H = work.height;
+    textSizeRange.max = String(Math.max(100, Math.round(Math.max(W, H) / 2)));
+    setTextSize(Math.max(12, Math.min(W, H) * 0.12));
+    setTextAngle(0);
+    ts.x = W / 2;
+    ts.y = H * 0.8;
+    ts.placed = true;
+  }
+  function updateTextUI() {
+    textApplyBtn.disabled = !textValue().trim();
+    textInput.rows = clamp(textValue().split('\n').length, 1, 4);
+    $('textTabs').querySelector('[data-ttab="stroke"]').classList.toggle('lit', textStrokeOn.checked);
+    $('textTabs').querySelector('[data-ttab="bg"]').classList.toggle('lit', textBgOn.checked);
+  }
+  function textChanged() {
+    updateTextUI();
+    if (tool === 'text') render();
+  }
+  function applyText() {
+    if (!textValue().trim()) return;
+    pushHistory({ img: snapshot(), dx: 0, dy: 0 });
+    drawTextBlock(wctx);
+    textInput.value = '';
+    afterChange();
+    updateTextUI();
+    toast('已加上文字，可以接着输入下一段');
+  }
+  // 画布上的浮层：文字（裁到图片范围内，和应用后一致）+ 虚线外框 + 右下角手柄
+  function drawTextOverlay() {
+    if (!textActive()) return;
+    vctx.save();
+    vctx.beginPath();
+    vctx.rect(tx, ty, work.width * scale, work.height * scale);
+    vctx.clip();
+    vctx.translate(tx, ty);
+    vctx.scale(scale, scale);
+    drawTextBlock(vctx);
+    vctx.restore();
+    const { hw, hh } = textExtent(textLayout(vctx));
+    const pts = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([a, b]) => textLocalToScreen(a, b));
+    vctx.save();
+    vctx.lineWidth = 1.5;
+    for (const [color, off] of [['rgba(0,0,0,0.6)', 0], ['#fff', 5]]) {
+      vctx.strokeStyle = color;
+      vctx.setLineDash([5, 5]);
+      vctx.lineDashOffset = off;
+      vctx.beginPath();
+      pts.forEach((q, i) => (i ? vctx.lineTo(q.x, q.y) : vctx.moveTo(q.x, q.y)));
+      vctx.closePath();
+      vctx.stroke();
+    }
+    vctx.setLineDash([]);
+    const h = pts[2];
+    vctx.fillStyle = '#fff';
+    vctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    vctx.beginPath();
+    vctx.arc(h.x, h.y, 11, 0, Math.PI * 2);
+    vctx.fill();
+    vctx.stroke();
+    // 手柄里画一个旋转箭头
+    vctx.strokeStyle = '#3b6fd8';
+    vctx.lineWidth = 2;
+    vctx.beginPath();
+    vctx.arc(h.x, h.y, 5, -Math.PI * 0.9, Math.PI * 0.4);
+    vctx.stroke();
+    vctx.beginPath();
+    vctx.moveTo(h.x + 5 * Math.cos(Math.PI * 0.4) + 3, h.y + 5 * Math.sin(Math.PI * 0.4) - 1);
+    vctx.lineTo(h.x + 5 * Math.cos(Math.PI * 0.4), h.y + 5 * Math.sin(Math.PI * 0.4));
+    vctx.lineTo(h.x + 5 * Math.cos(Math.PI * 0.4) - 1, h.y + 5 * Math.sin(Math.PI * 0.4) - 3.5);
+    vctx.stroke();
+    vctx.restore();
+  }
+
+  makeColorRow($('textColorSw'), ts.color, c => { ts.color = c; textChanged(); });
+  makeColorRow($('textStrokeSw'), ts.stroke, c => { ts.stroke = c; textStrokeOn.checked = true; textChanged(); });
+  makeColorRow($('textBgSw'), ts.bg, c => { ts.bg = c; textBgOn.checked = true; textChanged(); });
+  textInput.addEventListener('input', textChanged);
+  textInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); applyText(); }
+  });
+  textApplyBtn.addEventListener('click', applyText);
+  textSizeRange.addEventListener('input', () => { setTextSize(+textSizeRange.value); textChanged(); });
+  textStrokeW.addEventListener('input', () => { updateStrokeVal(); textStrokeOn.checked = true; textChanged(); });
+  textStrokeOn.addEventListener('change', textChanged);
+  textBgOn.addEventListener('change', textChanged);
+  textBgAlpha.addEventListener('input', () => {
+    $('textBgAlphaVal').textContent = textBgAlpha.value + '%';
+    textBgOn.checked = true;
+    textChanged();
+  });
+  textBold.addEventListener('change', textChanged);
+  textAngleRange.addEventListener('input', () => { setTextAngle(+textAngleRange.value); textChanged(); });
+  function segPick(id, attr, fn) {
+    $(id).addEventListener('click', e => {
+      const b = e.target.closest(`[data-${attr}]`);
+      if (!b) return;
+      $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      fn(b.dataset[attr]);
+    });
+  }
+  segPick('textTabs', 'ttab', t => {
+    document.querySelectorAll('[data-tpanel]').forEach(p => { p.hidden = p.dataset.tpanel !== t; });
+  });
+  segPick('textBgMode', 'mode', m => { ts.bgMode = m; textBgOn.checked = true; textChanged(); });
+  segPick('textFont', 'font', f => { ts.font = f; textChanged(); });
+  segPick('textAlign', 'align', a => { ts.align = a; textChanged(); });
+  setTextSize(ts.size);
+  updateTextUI();
+
   // ---------- 工具切换 ----------
   function setTool(t, silent) {
     if (t === tool && PARAM_TOOLS.has(t) && !silent) {
@@ -1921,7 +2396,9 @@
     clearPending();
     cancelStroke();
     renderPalette(null);
+    const leftText = tool === 'text' && textActive() && t !== 'text';
     tool = t;
+    view.style.cursor = '';
     picking = false;
     pickBtn.classList.remove('on');
     document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
@@ -1932,8 +2409,9 @@
     if (t === 'crop') resetCrop();
     if (t === 'quant') countDistinct();
     if (PARAM_TOOLS.has(t)) schedulePreview(0);
+    if (t === 'text' && !ts.placed) placeTextDefault();
     render();
-    toast(TIPS[t], 3000);
+    toast(leftText ? '文字还没应用，切回「文字」可以继续' : TIPS[t], 3000);
   }
   document.querySelectorAll('[data-tool]').forEach(btn => {
     btn.addEventListener('click', () => setTool(btn.dataset.tool));
@@ -1942,6 +2420,11 @@
   // ---------- 下载 / 复制 ----------
   // 有未应用的预览时先询问：确定 = 应用后继续，取消 = 回去继续调整
   function ensureApplied(action) {
+    if (textActive()) {
+      if (!confirm(`文字还没应用。\n\n点「确定」先应用再${action}；点「取消」回去继续调整。`)) return false;
+      applyText();
+      return true;
+    }
     if (!pending) return true;
     if (!confirm(`${TOOL_NAMES[tool]}预览还没应用。\n\n点「确定」先应用再${action}；点「取消」回去继续调整。`)) return false;
     applyPending();
@@ -1988,6 +2471,7 @@
     get size() { return [work.width, work.height]; },
     get view() { return { tx, ty, scale }; },
     get crop() { return { ...crop }; },
+    get text() { return { ...ts, value: textValue(), active: textActive(), handle: textHandlePos() }; },
     pixel(x, y) { return [...wctx.getImageData(x, y, 1, 1).data]; },
     colors() { return countDistinct(); },
   };
