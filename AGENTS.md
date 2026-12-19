@@ -19,7 +19,7 @@
    - **打包页面**：HTML 里引用了 `src/` 下的文件（例如 `<script type="module" src="./src/xxx/main.ts"></script>`）。构建时单独跑一次 Vite，把 JS、CSS、图片等全部内联进这一个 HTML。可以写 TypeScript、拆模块、`import` npm 包（用 `bun add --exact` 装），需要 bundler 的依赖（如一整套 prosemirror）都走这里。页面代码放 `src/<页面名>/`，入口一般叫 `main.ts`。
    - 两种页面的产物都是**单个自包含的 HTML**，页面之间互不依赖。不要在页面里引用另一个页面的文件，也不要让构建产出额外的 js/css 文件（Web Worker 之类会产出单独文件的写法要先想好怎么处理）。
 3. **共用组件**放 `src/shared/`，只给打包页面 `import`，构建时会复制进每个用到它的页面。
-   - `src/shared/pele-diagram.ts`：用 pele 渲染 Mermaid 图表，带默认缩放、滚轮缩放、悬停 / 轻点高亮节点和连线、导出 SVG / PNG。`mermaid.html` 和 `markdown-editor.html`（文档里的 mermaid 代码块）在用；在文档里嵌图时用 `wheel: 'ctrl'`，普通滚轮留给页面滚动。
+   - `src/shared/pele-diagram.ts`：用 pele 渲染 Mermaid 图表，带默认缩放、滚轮缩放、悬停 / 轻点高亮节点和连线、导出 SVG / PNG。`mermaid.html` 和 `markdown-editor.html`（文档里的 mermaid 代码块）在用；在文档里嵌图时用 `wheel: 'ctrl'`，普通滚轮留给页面滚动。配色用 `theme` 选项 / `setTheme()`（`'light'`、`'dark'`、`'auto'` 跟随系统，默认 `'auto'`），页面有自己的主题开关时把选择传进去；导出时把 `diagram.theme` 传给 `svgBlob` / `pngBlob`，导出的图才和屏幕上一样。
 4. **PWA**：本站是一个只作用于 `/static/` 的 PWA。为此有几个共用文件，是“单个自包含 HTML”的例外：`manifest.webmanifest`、`sw.js`、`icons/`。构建时原样复制到 `dist/`（列表在 `scripts/build.mjs` 的 `STATIC_FILES`，新增这类文件要加进去）。页面离开它们照样能用，它们只负责安装和离线缓存。
    - 新页面在 `<meta name="viewport">` 后面加上和其他页面一样的那段 PWA 代码（以 `<!-- PWA：所有页面共用` 开头的 5 行：注释、manifest、两个图标、注册 `sw.js`）。打包页面里这几个 `<link>` 会被自动标成 `vite-ignore`，Vite 不会改它们。
    - 所有路径都写相对路径（`sw.js`、`manifest.webmanifest`），不要写成 `/sw.js` 或 `/static/...`，这样作用域自动限定在 `/static/`，不影响同域名下的其他路径。

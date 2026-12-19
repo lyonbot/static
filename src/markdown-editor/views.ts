@@ -166,10 +166,10 @@ function openMermaidViewer(code: string, returnFocus: HTMLElement) {
   });
   resetBtn.addEventListener('click', () => diagram.resetView());
   svgBtn.addEventListener('click', () => {
-    if (diagram.result) download(svgBlob(diagram.result), 'diagram.svg');
+    if (diagram.result) download(svgBlob(diagram.result, { theme: diagram.theme }), 'diagram.svg');
   });
   pngBtn.addEventListener('click', async () => {
-    if (diagram.result) download(await pngBlob(diagram.result), 'diagram.png');
+    if (diagram.result) download(await pngBlob(diagram.result, { theme: diagram.theme }), 'diagram.png');
   });
   closeBtn.addEventListener('click', close);
   panel.focus({ preventScroll: true });
@@ -266,10 +266,10 @@ export const mermaidView: NodeViewConstructor = (initial, view, getPos) => {
   fullBtn.addEventListener('click', () => openMermaidViewer(editing ? area.value : (node.attrs.code as string), fullBtn));
   resetBtn.addEventListener('click', () => diagram.resetView());
   svgBtn.addEventListener('click', () => {
-    if (diagram.result) download(svgBlob(diagram.result), 'diagram.svg');
+    if (diagram.result) download(svgBlob(diagram.result, { theme: diagram.theme }), 'diagram.svg');
   });
   pngBtn.addEventListener('click', async () => {
-    if (diagram.result) download(await pngBlob(diagram.result), 'diagram.png');
+    if (diagram.result) download(await pngBlob(diagram.result, { theme: diagram.theme }), 'diagram.png');
   });
   delBtn.addEventListener('click', () => deleteNode(view, getPos, node));
   label.addEventListener('mousedown', (e) => {

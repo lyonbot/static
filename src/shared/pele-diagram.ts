@@ -2,7 +2,8 @@
  * 用 pele 渲染 Mermaid 图表，并带上 Mermaid 工具里的交互：
  * - 缩放 / 平移（pele 自带），默认缩放到比适配大一点，这样一打开就能拖动；
  * - 滚轮直接缩放（可选，见 wheel 选项）；
- * - 悬停节点高亮它的连线，悬停连线高亮它和两端节点；触屏上轻点代替悬停。
+ * - 悬停节点高亮它的连线，悬停连线高亮它和两端节点；触屏上轻点代替悬停；
+ * - 浅色 / 深色配色（默认跟随系统，见 theme 选项）。配色是 CSS 变量，切换时不用重新渲染。
  *
  * 用法：
  *   import { createPeleDiagram } from './shared/pele-diagram';
@@ -14,7 +15,55 @@
 import { mount, parse, type Mounted, type MountOptions, type RenderResult } from 'pele';
 import './pele-diagram.css';
 
+// ---- 配色 -----------------------------------------------------------------
+
+export type PeleTheme = 'light' | 'dark';
+/** 'auto'：跟随系统（prefers-color-scheme） */
+export type PeleThemeSetting = PeleTheme | 'auto';
+
+/**
+ * pele 的配色变量（见 https://pele.run/theming）。浅色就是 pele 自带的默认色；
+ * 深色的背景和两个页面（mermaid、markdown 编辑器）深色下的面板色一致，连线标签的底色才不会露出一块。
+ * 图表系列色（--pele-series-*）不改：pele 按默认系列色挑标签文字的深浅，换掉会对不上。
+ */
+export const PELE_PALETTES: Record<PeleTheme, Record<string, string>> = {
+  light: {
+    '--pele-bg': '#ffffff',
+    '--pele-fg': '#1f1f1f',
+    '--pele-muted': '#6e6e6e',
+    '--pele-line': '#1f1f1f',
+    '--pele-surface': '#f3f3f3',
+    '--pele-surface-alt': '#e6e6e6',
+    '--pele-border': '#8a8a8a',
+    '--pele-accent': '#5b7bd5',
+    '--pele-error': '#e45756',
+    '--pele-critical': '#e45756',
+  },
+  dark: {
+    '--pele-bg': '#262523',
+    '--pele-fg': '#e8e6df',
+    '--pele-muted': '#a3a199',
+    '--pele-line': '#c9c7bf',
+    '--pele-surface': '#34322f',
+    '--pele-surface-alt': '#423f3b',
+    '--pele-border': '#8a877f',
+    '--pele-accent': '#7c9ce6',
+    '--pele-error': '#f28b82',
+    '--pele-critical': '#f28b82',
+  },
+};
+
+const darkQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
+
+/** 把设置换成实际用的配色：'auto' 看系统当前是不是深色 */
+export function resolvePeleTheme(setting: PeleThemeSetting): PeleTheme {
+  if (setting !== 'auto') return setting;
+  return darkQuery?.matches ? 'dark' : 'light';
+}
+
 export interface PeleDiagramOptions {
+  /** 配色：'light'、'dark' 或 'auto'（默认，跟随系统，系统切换时图表跟着变）。之后可以用 setTheme() 改。 */
+  theme?: PeleThemeSetting;
   /** 最大缩放倍数，默认 6 */
   maxScale?: number;
   /**
@@ -40,6 +89,10 @@ export interface PeleDiagram {
   readonly error: unknown;
   /** 上次成功渲染的结果（有错误时是 undefined），导出用 */
   readonly result: RenderResult | undefined;
+  /** 当前实际用的配色（'auto' 已经按系统换算好），导出时传给 svgBlob / pngBlob 就能和屏幕上一样 */
+  readonly theme: PeleTheme;
+  /** 改配色。'auto' 跟随系统。不用重新渲染。 */
+  setTheme(setting: PeleThemeSetting): void;
   /** 渲染这段源码。和上次一样就什么都不做并返回 false。pele 抛出的异常会原样抛出。 */
   render(text: string): boolean;
   /** 回到默认缩放 */
@@ -74,6 +127,24 @@ export function createPeleDiagram(element: HTMLElement, options: PeleDiagramOpti
     target.addEventListener(type, fn as EventListener, opts);
     cleanups.push(() => target.removeEventListener(type, fn as EventListener, opts));
   };
+
+  // ---- 配色 ---------------------------------------------------------------
+  // 把配色变量写在容器上，SVG 里的 var(--pele-*) 就会用它们；data-pele-theme 给页面的 CSS 用。
+  let themeSetting: PeleThemeSetting = options.theme ?? 'auto';
+  let theme: PeleTheme = 'light';
+  function applyTheme() {
+    theme = resolvePeleTheme(themeSetting);
+    for (const [name, value] of Object.entries(PELE_PALETTES[theme])) element.style.setProperty(name, value);
+    element.dataset.peleTheme = theme;
+  }
+  applyTheme();
+  if (darkQuery) {
+    const onSystemChange = () => {
+      if (themeSetting === 'auto') applyTheme();
+    };
+    darkQuery.addEventListener('change', onSystemChange);
+    cleanups.push(() => darkQuery.removeEventListener('change', onSystemChange));
+  }
 
   // ---- 缩放 ---------------------------------------------------------------
   // 默认缩放下整张图放得下（pele-diagram.css 让 SVG 在容器里等比缩小并居中），这时不需要拖动；
@@ -227,6 +298,13 @@ export function createPeleDiagram(element: HTMLElement, options: PeleDiagramOpti
     get result() {
       return mounted && !mounted.error ? mounted.result : undefined;
     },
+    get theme() {
+      return theme;
+    },
+    setTheme(setting: PeleThemeSetting) {
+      themeSetting = setting;
+      applyTheme();
+    },
     render,
     resetView() {
       mounted?.zoom?.reset();
@@ -243,15 +321,48 @@ export function createPeleDiagram(element: HTMLElement, options: PeleDiagramOpti
       mounted = null;
       lastRendered = null;
       element.classList.remove('pele-diagram');
+      for (const name of Object.keys(PELE_PALETTES.light)) element.style.removeProperty(name);
+      delete element.dataset.peleTheme;
     },
   };
 }
 
 // ---- 导出 -----------------------------------------------------------------
+// 渲染结果里的 SVG 只写了 var(--pele-*, 默认色)，单独拿出去就是浅色。传 theme 时把那套配色写进 SVG 根元素，
+// 这样导出的图和屏幕上一样；深色还会垫一块背景，不然浅色的字放在白底上看不见。
+
+export interface SvgOptions {
+  /** 写进 SVG 的配色。不传就和以前一样：pele 默认的浅色，透明背景 */
+  theme?: PeleTheme;
+  /** 背景色。默认：深色用配色里的背景，浅色透明；传 null 一律透明 */
+  background?: string | null;
+}
+
+/** 带上配色（和背景）的 SVG 源码 */
+export function themedSvg(result: RenderResult, opts: SvgOptions = {}): string {
+  let svg = result.svg;
+  if (!opts.theme) return svg;
+  const palette = PELE_PALETTES[opts.theme];
+  const vars = Object.entries(palette)
+    .map(([k, v]) => `${k}:${v};`)
+    .join('');
+  const open = /^<svg\b[^>]*>/.exec(svg);
+  if (!open) return svg;
+  let tag = open[0];
+  tag = /\sstyle="/.test(tag) ? tag.replace(/\sstyle="/, (m) => m + vars) : tag.replace(/^<svg\b/, `$& style="${vars}"`);
+  const background = opts.background === undefined ? (opts.theme === 'dark' ? palette['--pele-bg'] : null) : opts.background;
+  let rect = '';
+  if (background) {
+    const vb = /\sviewBox="([^"]*)"/.exec(tag)?.[1].trim().split(/[\s,]+/).map(Number);
+    const [x, y, w, h] = vb && vb.length === 4 && vb.every(Number.isFinite) ? vb : [0, 0, result.width, result.height];
+    rect = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${background.replace(/[^#\w(),.% -]/g, '')}"/>`;
+  }
+  return tag + rect + svg.slice(open[0].length);
+}
 
 /** 渲染结果的 SVG 文件 */
-export function svgBlob(result: RenderResult): Blob {
-  return new Blob([result.svg], { type: 'image/svg+xml' });
+export function svgBlob(result: RenderResult, opts: SvgOptions = {}): Blob {
+  return new Blob([themedSvg(result, opts)], { type: 'image/svg+xml' });
 }
 
 export interface PngOptions {
@@ -259,7 +370,9 @@ export interface PngOptions {
   padding?: number;
   /** 像素密度，默认 2 */
   scale?: number;
-  /** 背景色，默认白色（PNG 没有主题）；传 null 透明 */
+  /** 配色，默认浅色 */
+  theme?: PeleTheme;
+  /** 背景色，默认用配色里的背景（浅色白底、深色深底）；传 null 透明 */
   background?: string | null;
 }
 
@@ -267,8 +380,10 @@ export interface PngOptions {
 export async function pngBlob(result: RenderResult, opts: PngOptions = {}): Promise<Blob> {
   const pad = opts.padding ?? 24;
   const scale = opts.scale ?? 2;
-  const background = opts.background === undefined ? '#ffffff' : opts.background;
-  const url = URL.createObjectURL(svgBlob(result));
+  const theme = opts.theme ?? 'light';
+  const background = opts.background === undefined ? PELE_PALETTES[theme]['--pele-bg'] : opts.background;
+  // 背景在下面整块画（含留白），SVG 自己不再垫
+  const url = URL.createObjectURL(svgBlob(result, { theme, background: null }));
   try {
     const img = new Image();
     img.src = url;

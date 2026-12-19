@@ -1,6 +1,6 @@
 // Mermaid Playground（mermaid.html）的页面逻辑。
 // 渲染、缩放和悬停高亮在共用组件 src/shared/pele-diagram.ts 里。
-import { createPeleDiagram, pngBlob, svgBlob } from '../shared/pele-diagram';
+import { createPeleDiagram, pngBlob, svgBlob, type PeleThemeSetting } from '../shared/pele-diagram';
 
 const SAMPLE = `flowchart LR
   A[Write Mermaid] --> B{Render with pele}
@@ -35,8 +35,63 @@ function clearError() {
   errorBox.classList.remove('show');
 }
 
+// ---- Theme ------------------------------------------------------------
+// Light / Dark / System, kept in localStorage. The page colours come from <html data-theme>
+// (no attribute = follow the system); the diagram palette is set on the shared pele component.
+// An inline script in mermaid.html applies the saved choice before first paint.
+const THEME_KEY = 'mermaid:theme';
+const themeSeg = $<HTMLDivElement>('#theme');
+function loadTheme(): PeleThemeSetting {
+  try {
+    const t = localStorage.getItem(THEME_KEY);
+    if (t === 'light' || t === 'dark') return t;
+  } catch {
+    /* storage blocked */
+  }
+  return 'auto';
+}
+let themeSetting = loadTheme();
+
 // The whole preview box zooms on a plain wheel, not just the stage inside its padding.
-const diagram = createPeleDiagram(stage, { wheelTarget: previewEl, onError: showError });
+const diagram = createPeleDiagram(stage, { wheelTarget: previewEl, onError: showError, theme: themeSetting });
+
+function applyTheme(setting: PeleThemeSetting, save: boolean) {
+  themeSetting = setting;
+  if (setting === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = setting;
+  diagram.setTheme(setting);
+  for (const b of themeSeg.querySelectorAll<HTMLButtonElement>('button')) {
+    const on = b.dataset.theme === setting;
+    b.setAttribute('aria-checked', String(on));
+    b.tabIndex = on ? 0 : -1;
+  }
+  if (!save) return;
+  try {
+    if (setting === 'auto') localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, setting);
+  } catch {
+    /* storage blocked: the choice lasts until reload */
+  }
+}
+themeSeg.addEventListener('click', (e) => {
+  const b = (e.target as Element).closest<HTMLButtonElement>('button[data-theme]');
+  if (b) applyTheme(b.dataset.theme as PeleThemeSetting, true);
+});
+// Arrow keys move between the three options (radio group behaviour)
+themeSeg.addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const buttons = [...themeSeg.querySelectorAll<HTMLButtonElement>('button')];
+  const i = buttons.findIndex((b) => b.dataset.theme === themeSetting);
+  const next = buttons[(i + (e.key === 'ArrowRight' ? 1 : buttons.length - 1)) % buttons.length];
+  applyTheme(next.dataset.theme as PeleThemeSetting, true);
+  next.focus();
+  e.preventDefault();
+});
+// Another tab changed the theme
+window.addEventListener('storage', (e) => {
+  if (e.key === THEME_KEY || e.key === null) applyTheme(loadTheme(), false);
+});
+applyTheme(themeSetting, false);
 
 function render() {
   clearTimeout(timer);
@@ -134,7 +189,7 @@ const exportBtn = $<HTMLButtonElement>('#export-svg');
 
 copyBtn.addEventListener('click', async () => {
   try {
-    const blob = await pngBlob(renderedResult(), { padding: 24, scale: 2 });
+    const blob = await pngBlob(renderedResult(), { padding: 24, scale: 2, theme: diagram.theme });
     if (navigator.clipboard && window.ClipboardItem) {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
       flash(copyBtn, 'Copied!');
@@ -150,7 +205,7 @@ copyBtn.addEventListener('click', async () => {
 
 exportBtn.addEventListener('click', () => {
   try {
-    download(svgBlob(renderedResult()), 'diagram.svg');
+    download(svgBlob(renderedResult(), { theme: diagram.theme }), 'diagram.svg');
     flash(exportBtn, 'Exported!');
   } catch (err) {
     showError(err);

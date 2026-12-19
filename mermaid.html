@@ -9,6 +9,10 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <script>if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('sw.js') })</script>
 <title>Mermaid Playground</title>
+<script>
+  // 主题（浅色 / 深色 / 跟随系统）在页面画出来之前就定下，免得先闪一下浅色。src/mermaid/main.ts 里有同样的逻辑和切换按钮。
+  try { var t = localStorage.getItem('mermaid:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
 <style>
   :root {
     --bg: #fafaf9;
@@ -19,7 +23,10 @@
     --accent: #205ea6;
     --error-bg: #fde8e6;
     --error-fg: #9b1c1c;
+    color-scheme: light dark;
   }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       --bg: #1c1b1a;
@@ -73,6 +80,13 @@
   }
   button:hover { border-color: var(--accent); }
   label { color: var(--muted); display: flex; align-items: center; gap: 6px; }
+
+  /* Theme switch: three buttons in one pill */
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--panel); }
+  .seg button { border: 0; border-radius: 0; padding: 4px 9px; color: var(--muted); background: transparent; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button:hover { color: var(--fg); }
+  .seg button[aria-checked="true"] { color: var(--panel); background: var(--accent); }
 
   /* Columns: source | splitter | preview. --src-size is set from the splitter. */
   main {
@@ -180,6 +194,11 @@
     <button id="reset" type="button">Reset view</button>
     <button id="copy-png" type="button">Copy PNG</button>
     <button id="export-svg" type="button">Export SVG</button>
+    <div class="seg" id="theme" role="radiogroup" aria-label="Theme" title="Theme (also used for PNG / SVG export)">
+      <button type="button" role="radio" data-theme="light">Light</button>
+      <button type="button" role="radio" data-theme="dark">Dark</button>
+      <button type="button" role="radio" data-theme="auto">System</button>
+    </div>
   </header>
 
   <pre id="error"></pre>
